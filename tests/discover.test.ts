@@ -39,31 +39,36 @@ describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GP
     expect(bocas.some(s => s.name.includes("Boca del Drago"))).toBe(true);
     expect(bocas.some(s => s.name.includes("Chiriquí Grande") && s.category === "launch")).toBe(true);
 
-    // Verify full Panama-wide ramps, marinas & anchorages from Costa Rica to Colombia (including lakes, Darién & Escudo)
+    // Verify deep Panama-wide catalog across every coast, archipelago & lake (325+ verified spots)
     const launches = PANAMA_SPOTS.filter(s => s.category === "launch");
     const marinas = PANAMA_SPOTS.filter(s => s.category === "marina");
     const anchorages = PANAMA_SPOTS.filter(s => s.category === "anchorage");
-    expect(PANAMA_SPOTS.length).toBeGreaterThanOrEqual(240);
-    expect(launches.length).toBeGreaterThanOrEqual(55);
-    expect(marinas.length).toBeGreaterThanOrEqual(14);
-    expect(anchorages.length).toBeGreaterThanOrEqual(170);
+    expect(PANAMA_SPOTS.length).toBeGreaterThanOrEqual(325);
+    expect(launches.length).toBeGreaterThanOrEqual(68);
+    expect(marinas.length).toBeGreaterThanOrEqual(15);
+    expect(anchorages.length).toBeGreaterThanOrEqual(240);
 
-    expect(PANAMA_SPOTS.filter(s => s.region === "Las Perlas").length).toBeGreaterThanOrEqual(25);
-    expect(PANAMA_SPOTS.filter(s => s.region === "Portobelo").length).toBeGreaterThanOrEqual(12);
-    expect(PANAMA_SPOTS.filter(s => s.region === "Coiba").length).toBeGreaterThanOrEqual(20);
-    expect(PANAMA_SPOTS.filter(s => s.region === "Boca Chica").length).toBeGreaterThanOrEqual(15);
+    expect(PANAMA_SPOTS.filter(s => s.region === "San Blas").length).toBeGreaterThanOrEqual(78);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Bocas del Toro").length).toBeGreaterThanOrEqual(38);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Las Perlas").length).toBeGreaterThanOrEqual(42);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Portobelo").length).toBeGreaterThanOrEqual(20);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Coiba").length).toBeGreaterThanOrEqual(33);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Boca Chica").length).toBeGreaterThanOrEqual(25);
     expect(PANAMA_SPOTS.filter(s => s.region === "Darién").length).toBeGreaterThanOrEqual(9);
-    expect(PANAMA_SPOTS.filter(s => s.region === "Escudo / Costa Abajo").length).toBeGreaterThanOrEqual(10);
+    expect(PANAMA_SPOTS.filter(s => s.region === "Escudo / Costa Abajo").length).toBeGreaterThanOrEqual(15);
     expect(launches.some(s => s.name.includes("Gamboa"))).toBe(true);
     expect(launches.some(s => s.name.includes("La Arenosa"))).toBe(true);
     expect(launches.some(s => s.name.includes("Puerto Pedregal"))).toBe(true);
     expect(launches.some(s => s.name.includes("Puerto Coquira"))).toBe(true);
     expect(launches.some(s => s.name.includes("Puerto Quimba"))).toBe(true);
+    expect(launches.some(s => s.name.includes("El Salado"))).toBe(true);
     expect(launches.some(s => s.name.includes("La Guaira"))).toBe(true);
     expect(launches.some(s => s.name.includes("Pixvae"))).toBe(true);
     expect(anchorages.some(s => s.name.includes("Escudo de Veraguas"))).toBe(true);
     expect(anchorages.some(s => s.name.includes("Bahía Piñas"))).toBe(true);
     expect(anchorages.some(s => s.name.includes("Puerto Obaldía"))).toBe(true);
+    expect(anchorages.some(s => s.name.includes("Isla Chepillo"))).toBe(true);
+    expect(anchorages.some(s => s.name.includes("Mandinga Bay"))).toBe(true);
   });
 
   it("classifies Overpass OSM slipways, anchorages, moorings & harbors and deduplicates nearby curated spots", () => {
