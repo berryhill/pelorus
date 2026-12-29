@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { PANAMA_REGIONS, PANAMA_SPOTS, STARTER_VOYAGES } from "../src/chart/panama.js";
+import { resolveSpotProvenance } from "../src/chart/provenance.js";
 
 export type PelorusRuntimeMode = "hosted-web" | "local";
 
@@ -88,27 +89,36 @@ function ensureCatalogCache(): { bundleJson: string; sha256: string; geoJson: st
     type: "FeatureCollection",
     name: "Pelorus Verified Regional Anchorages, Marinas & Boat Launches",
     sha256,
-    features: PANAMA_SPOTS.map(s => ({
-      type: "Feature",
-      id: s.id,
-      properties: {
-        name: s.name,
-        region: s.region,
-        coast: s.coast,
-        category: s.category,
-        depthHint: s.depthHint,
-        launchSurface: s.launchSurface ?? null,
-        tideWindow: s.tideWindow ?? null,
-        vehicleNote: s.vehicleNote ?? null,
-        holding: s.holding ?? null,
-        protection: s.protection ?? null,
-        notes: s.notes,
-      },
-      geometry: {
-        type: "Point",
-        coordinates: [s.lon, s.lat],
-      },
-    })),
+    features: PANAMA_SPOTS.map(s => {
+      const prov = resolveSpotProvenance(s);
+      return {
+        type: "Feature",
+        id: s.id,
+        properties: {
+          name: s.name,
+          region: s.region,
+          coast: s.coast,
+          category: s.category,
+          trustLevel: prov.level,
+          trustTier: prov.tierCode,
+          trustLabel: prov.shortLabel,
+          trustSummary: prov.summary,
+          sources: prov.sources,
+          verifyLinks: prov.verifyLinks,
+          depthHint: s.depthHint,
+          launchSurface: s.launchSurface ?? null,
+          tideWindow: s.tideWindow ?? null,
+          vehicleNote: s.vehicleNote ?? null,
+          holding: s.holding ?? null,
+          protection: s.protection ?? null,
+          notes: s.notes,
+        },
+        geometry: {
+          type: "Point",
+          coordinates: [s.lon, s.lat],
+        },
+      };
+    }),
   };
 
   cachedBundleJson = JSON.stringify(bundle);

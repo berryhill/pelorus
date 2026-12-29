@@ -3,6 +3,8 @@ import { parsePelorusAiResponse } from "../src/ai/protocol";
 import { parseCoralAtlasSandPockets, parseOverpassSpots } from "../src/chart/discover";
 import { exportSpotsGpx, parseSpotsPackFile } from "../src/chart/io";
 import { inferRegionalCoast, PANAMA_REGIONS, PANAMA_SPOTS } from "../src/chart/panama";
+import { resolveSpotProvenance } from "../src/chart/provenance";
+import { SPOT_PROVENANCE_DATA } from "../src/chart/spotProvenanceData";
 import { TILE_SOURCES, tileToWebMercatorBbox } from "../src/chart/tileCache";
 
 describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GPX packs", () => {
@@ -194,5 +196,74 @@ describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GP
     const res = parsePelorusAiResponse(reply);
     expect(res.actions).toHaveLength(1);
     expect(res.actions[0].action).toBe("add_spots");
+  });
+
+  it("assigns honest legitimacy tiers, grounded OSM/official links, verify deep-links, and field review overrides", () => {
+    const validIds = new Set(PANAMA_SPOTS.map(s => s.id));
+    const provKeys = Object.keys(SPOT_PROVENANCE_DATA);
+    expect(provKeys.length).toBeGreaterThanOrEqual(130);
+    for (const key of provKeys) {
+      expect(validIds.has(key)).toBe(true);
+      const rec = SPOT_PROVENANCE_DATA[key];
+      if (rec.osmRef) expect(rec.osmRef).toMatch(/^(node|way|relation)\/\d+$/);
+      if (rec.officialUrl) expect(rec.officialUrl).toMatch(/^https:\/\//);
+    }
+
+    // L1 Multi-source Marina (Official site + OSM way + Esri Sat)
+    const flamenco = PANAMA_SPOTS.find(s => s.id === "marina-flamenco")!;
+    const flamencoProv = resolveSpotProvenance(flamenco);
+    expect(flamencoProv.level).toBe("verified");
+    expect(flamencoProv.tierCode).toBe("L1");
+    expect(flamencoProv.sources.some(s => s.kind === "official" && s.url?.includes("flamencomarina.com"))).toBe(true);
+    expect(flamencoProv.sources.some(s => s.kind === "osm" && s.url?.includes("openstreetmap.org/way/"))).toBe(true);
+    expect(flamencoProv.verifyLinks.map(l => l.id)).toEqual(["noforeignland", "google-maps", "openseamap", "windy"]);
+
+    // L2 Curated Satellite-Checked Anchorage
+    const holandeses = PANAMA_SPOTS.find(s => s.id === "anc-holandeses")!;
+    const holProv = resolveSpotProvenance(holandeses);
+    expect(holProv.level).toBe("satellite");
+    expect(holProv.tierCode).toBe("L2");
+    expect(holProv.sources.some(s => s.kind === "satellite")).toBe(true);
+    expect(holProv.verifyLinks.some(l => l.id === "noforeignland")).toBe(true);
+    expect(holProv.verifyLinks.some(l => l.id === "google-maps")).toBe(true);
+
+    // L3 Live OSM scan preserves osmRef & website URL
+    const liveOsm = parseOverpassSpots(
+      [{ type: "way", id: 999001, center: { lat: 9.51, lon: -78.91 }, tags: { leisure: "marina", name: "Test Bay Marina", website: "https://example.org/marina" } }],
+      [],
+    )[0];
+    const liveProv = resolveSpotProvenance(liveOsm);
+    expect(liveProv.level).toBe("candidate");
+    expect(liveProv.tierCode).toBe("L3");
+    expect(liveProv.sources.some(s => s.url === "https://www.openstreetmap.org/way/999001")).toBe(true);
+    expect(liveProv.sources.some(s => s.url === "https://example.org/marina")).toBe(true);
+
+    // Field review overrides (verified -> ★ field; flagged -> ⚠ flagged even on L1)
+    const fieldOverride = resolveSpotProvenance(holandeses, {
+      spotId: holandeses.id,
+      status: "verified",
+      note: "5m white sand, zero roll in 18kn NE",
+      updatedAt: "2026-12-29T18:00:00Z",
+    });
+    expect(fieldOverride.level).toBe("field");
+    expect(fieldOverride.tierCode).toBe("★");
+    expect(fieldOverride.summary).toContain("5m white sand");
+
+    const flagOverride = resolveSpotProvenance(flamenco, {
+      spotId: flamenco.id,
+      status: "flagged",
+      note: "Fuel dock closed for maintenance",
+      updatedAt: "2026-12-29T18:00:00Z",
+    });
+    expect(flagOverride.level).toBe("flagged");
+    expect(flagOverride.tierCode).toBe("⚠");
+
+    // GPX export embeds legitimacy tier & provenance link
+    const gpx = exportSpotsGpx([flamenco], {
+      [flamenco.id]: { spotId: flamenco.id, status: "verified", note: "Great fuel dock", updatedAt: "2026-12-29T18:00:00Z" },
+    });
+    expect(gpx).toContain("[Field-Verified]");
+    expect(gpx).toContain("Great fuel dock");
+    expect(gpx).toContain('href="https://www.flamencomarina.com/"');
   });
 });

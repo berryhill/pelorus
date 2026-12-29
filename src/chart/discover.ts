@@ -172,6 +172,8 @@ export function parseOverpassSpots(
     if (tooClose) continue;
 
     const rawName = tags.name || tags["seamark:name"] || tags.alt_name || classified.defaultLabel;
+    const rawWeb = tags.website || tags["contact:website"] || "";
+    const officialUrl = /^https?:\/\/\S+$/i.test(rawWeb.trim()) ? rawWeb.trim() : undefined;
     results.push({
       id: `osm-${el.type}-${el.id}`,
       name: rawName.trim().slice(0, 80),
@@ -183,6 +185,8 @@ export function parseOverpassSpots(
       lon: Number(lon.toFixed(6)),
       depthHint: classified.depthHint,
       notes: classified.notes,
+      osmRef: `${el.type}/${el.id}`,
+      ...(officialUrl ? { officialUrl } : {}),
       ...(classified.launchSurface ? { launchSurface: classified.launchSurface } : {}),
     });
   }

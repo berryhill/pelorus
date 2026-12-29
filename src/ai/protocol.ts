@@ -4,6 +4,7 @@
  */
 
 import { inferRegionalCoast, PANAMA_SPOTS, type PanamaSpot, type SpotCategory } from "../chart/panama";
+import { resolveSpotProvenance, type SpotFieldReview } from "../chart/provenance";
 import {
   DEFAULT_VESSEL_PROFILE,
   type HazardPin,
@@ -223,6 +224,7 @@ export function buildPelorusSystemPrompt(params: {
   readonly state: VoyageStateSpec;
   readonly liveWeather?: readonly PointMarineWeather[];
   readonly extraSpots?: readonly PanamaSpot[];
+  readonly spotReviews?: Readonly<Record<string, SpotFieldReview>>;
 }): string {
   const summary = computeRouteSummary(
     params.state.waypoints,
@@ -287,11 +289,14 @@ export function buildPelorusSystemPrompt(params: {
 
   const catalogText = selectedSpots
     .map(s => {
+      const prov = resolveSpotProvenance(s, params.spotReviews?.[s.id]);
       const extra =
         s.category === "launch"
           ? `${s.launchSurface ?? "ramp"}, ${s.tideWindow ?? "mid-to-high"}`
           : s.holding ?? "sand";
-      return `  - [${s.category.toUpperCase()}] ${s.name} (${s.region}/${s.coast}) @ (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}) | ${s.depthHint} | ${extra}`;
+      const flagNote =
+        prov.level === "flagged" && prov.fieldReview?.note ? ` | FLAGGED: ${prov.fieldReview.note}` : "";
+      return `  - [${prov.tierCode}/${s.category.toUpperCase()}] ${s.name} (${s.region}/${s.coast}) @ (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}) | ${s.depthHint} | ${extra}${flagNote}`;
     })
     .join("\n");
 
@@ -301,7 +306,7 @@ SAFETY INVARIANTS (ALWAYS PRESERVE):
 - navigation_advisory=${PELORUS_SAFETY_TRUTH.navigation_advisory}
 - official_ecdis=${String(PELORUS_SAFETY_TRUTH.official_ecdis)}
 - autopilot_actuation=${String(PELORUS_SAFETY_TRUTH.autopilot_actuation)}
-- Never invent fake coordinates when a verified spot exists in the catalog below. Always remind mariners to visually verify coral passes, river bars, border clearances (CR/PA/CO), and Pacific tide windows (3-5m swing on Pacific coast).
+- Never invent fake coordinates when a verified spot exists in the catalog below. Prefer ★ (Field-Verified), L1 (Verified OSM/official), and L2 (Sat-Checked) spots over L3 (unverified scan/import) leads, avoid ⚠ Flagged spots unless warning the user, and always remind mariners to visually verify coral passes, river bars, border clearances (CR/PA/CO), and Pacific tide windows (3-5m swing on Pacific coast).
 
 ACTIVE VOYAGE CONTEXT (FROZEN SNAPSHOT):
 - Voyage: ${params.voyageName} (rev: ${params.revisionId ?? "none"})

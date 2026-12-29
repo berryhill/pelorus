@@ -13,6 +13,7 @@ import {
   PELORUS_SAFETY_TRUTH,
 } from "../domain";
 import { inferRegionalCoast, type PanamaSpot, type SpotCategory } from "./panama";
+import { resolveSpotProvenance, type SpotFieldReview } from "./provenance";
 import type { HazardPin, RouteWaypoint, VoyageStateSpec, WaypointKind } from "./source";
 
 function escapeXml(text: string): string {
@@ -380,16 +381,31 @@ export function parseImportedRouteFile(filename: string, content: string): Impor
   return { name: routeName, waypoints: waypoints.slice(0, 500), hazards: [] };
 }
 
-export function exportSpotsGpx(spots: readonly PanamaSpot[]): string {
+export function exportSpotsGpx(
+  spots: readonly PanamaSpot[],
+  reviews: Readonly<Record<string, SpotFieldReview>> = {},
+): string {
   const now = new Date().toISOString();
   const wpts = spots.map(s => {
-    const desc = [s.depthHint, s.launchSurface, s.holding, s.notes].filter(Boolean).join(" · ");
-    return `  <wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}"><name>${escapeXml(s.name)}</name><sym>${escapeXml(s.category)}</sym><desc>${escapeXml(desc)}</desc></wpt>`;
+    const prov = resolveSpotProvenance(s, reviews[s.id]);
+    const primaryUrl = prov.sources.find(src => src.url)?.url;
+    const desc = [
+      `[${prov.shortLabel}]`,
+      s.depthHint,
+      s.launchSurface,
+      s.holding,
+      s.notes,
+      prov.fieldReview?.note ? `Field note: ${prov.fieldReview.note}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const linkTag = primaryUrl ? `<link href="${escapeXml(primaryUrl)}" />` : "";
+    return `  <wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}"><name>${escapeXml(s.name)}</name><sym>${escapeXml(s.category)}</sym><desc>${escapeXml(desc)}</desc>${linkTag}</wpt>`;
   });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<gpx version="1.1" creator="Pelorus Saved Anchorages & Launches" xmlns="http://www.topografix.com/GPX/1/1">`,
-    `  <metadata><name>Pelorus Custom Panama Anchorages &amp; Launches</name><time>${now}</time></metadata>`,
+    `  <metadata><name>Pelorus Anchorages &amp; Launches</name><time>${now}</time></metadata>`,
     ...wpts,
     `</gpx>`,
     "",

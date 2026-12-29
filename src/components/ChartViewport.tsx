@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { ProposeRouteAction } from "../ai/protocol";
 import { scanAreaMarineSpots } from "../chart/discover";
 import { PANAMA_DEFAULT_VIEW, type PanamaSpot } from "../chart/panama";
+import { resolveSpotProvenance, type SpotFieldReview } from "../chart/provenance";
 import type { ChartDisplaySettings, HazardPin, RouteWaypoint } from "../chart/source";
 import { ensurePelorusTileProtocol, TILE_SOURCES } from "../chart/tileCache";
 import {
@@ -37,6 +38,7 @@ export interface ChartViewportProps {
   readonly waypoints: readonly RouteWaypoint[];
   readonly hazards: readonly HazardPin[];
   readonly allSpots: readonly PanamaSpot[];
+  readonly spotReviews: Readonly<Record<string, SpotFieldReview>>;
   readonly display: ChartDisplaySettings;
   readonly cruiseKnots: number;
   readonly fuelLph: number;
@@ -60,6 +62,8 @@ export interface ChartViewportProps {
   readonly onPickSpotCoord: (lat: number, lon: number) => void;
   readonly onSaveDiscoveredSpot: (spot: PanamaSpot) => void;
   readonly onDeleteCustomSpot: (id: string) => void;
+  readonly onSetSpotReview: (spotId: string, status: "verified" | "flagged", note?: string) => void;
+  readonly onClearSpotReview: (spotId: string) => void;
   readonly onDiscoveredSpots: (spots: readonly PanamaSpot[], statusText: string) => void;
   readonly onDropFiles: (files: FileList) => void;
 }
@@ -761,31 +765,40 @@ export default function ChartViewport(props: ChartViewportProps) {
     };
 
     const createSpotPopupNode = (spot: PanamaSpot) => {
+      const prov = resolveSpotProvenance(spot, propsRef.current.spotReviews[spot.id]);
       const popupNode = document.createElement("div");
       popupNode.className = "chart-popup";
+
+      const badgeRow = document.createElement("div");
+      badgeRow.className = "popup-badge-row";
+
       const badge = document.createElement("span");
       badge.className = `spot-cat-badge cat-${spot.category}`;
-      const srcTag =
-        spot.source === "osm"
-          ? " · OSM LIVE"
-          : spot.source === "benthic"
-            ? " · CORAL ATLAS 5m"
-            : spot.source === "user"
-              ? " · MY SPOT"
-              : "";
       badge.textContent =
         spot.category === "launch"
-          ? `BOAT LAUNCH · ${(spot.launchSurface ?? "ramp").replace("-", " ").toUpperCase()}${srcTag}`
+          ? `LAUNCH · ${(spot.launchSurface ?? "ramp").replace("-", " ").toUpperCase()}`
           : spot.category === "marina"
-            ? `MARINA${srcTag}`
-            : `ANCHORAGE${srcTag}`;
+            ? "MARINA"
+            : "ANCHORAGE";
+
+      const trustBadge = document.createElement("span");
+      trustBadge.className = `trust-pill trust-${prov.level}`;
+      trustBadge.textContent = prov.shortLabel;
+      trustBadge.title = prov.summary;
+
+      badgeRow.append(badge, trustBadge);
+
       const title = document.createElement("strong");
       title.textContent = spot.name;
       const meta = document.createElement("div");
       meta.className = "popup-meta";
       meta.textContent = `${spot.region} (${spot.coast}) · ${spot.depthHint}`;
 
-      popupNode.append(badge, title, meta);
+      const provSummary = document.createElement("div");
+      provSummary.className = `popup-prov-summary trust-${prov.level}`;
+      provSummary.textContent = prov.summary;
+
+      popupNode.append(badgeRow, title, meta, provSummary);
 
       if (spot.tideWindow || spot.vehicleNote) {
         const launchInfo = document.createElement("div");
@@ -814,6 +827,49 @@ export default function ChartViewport(props: ChartViewportProps) {
       p.textContent = spot.notes;
       popupNode.appendChild(p);
 
+      // Direct provenance source pills/links
+      if (prov.sources.length > 0) {
+        const srcRow = document.createElement("div");
+        srcRow.className = "spot-sources-row";
+        for (const src of prov.sources) {
+          if (src.url) {
+            const a = document.createElement("a");
+            a.href = src.url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.className = `source-chip src-kind-${src.kind}`;
+            a.textContent = `${src.label} ↗`;
+            if (src.detail) a.title = src.detail;
+            srcRow.appendChild(a);
+          } else {
+            const span = document.createElement("span");
+            span.className = `source-chip src-kind-${src.kind}`;
+            span.textContent = src.label;
+            if (src.detail) span.title = src.detail;
+            srcRow.appendChild(span);
+          }
+        }
+        popupNode.appendChild(srcRow);
+      }
+
+      // Universal coordinate verification links
+      const verifyRow = document.createElement("div");
+      verifyRow.className = "spot-verify-links";
+      const lbl = document.createElement("span");
+      lbl.className = "verify-links-label";
+      lbl.textContent = "Verify:";
+      verifyRow.appendChild(lbl);
+      for (const link of prov.verifyLinks) {
+        const a = document.createElement("a");
+        a.href = link.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `${link.label} ↗`;
+        a.title = link.title;
+        verifyRow.appendChild(a);
+      }
+      popupNode.appendChild(verifyRow);
+
       const actions = document.createElement("div");
       actions.className = "popup-actions";
 
@@ -834,6 +890,35 @@ export default function ChartViewport(props: ChartViewportProps) {
       actions.append(startBtn, addBtn);
       popupNode.appendChild(actions);
 
+      // Field logbook quick verification / flagging controls
+      const logRow = document.createElement("div");
+      logRow.className = "popup-actions";
+      const verifyBtn = document.createElement("button");
+      verifyBtn.type = "button";
+      verifyBtn.className = "popup-btn secondary";
+      verifyBtn.textContent = prov.fieldReview?.status === "verified" ? "✓ Verified (Reset)" : "✓ Field-Verify";
+      verifyBtn.onclick = () => {
+        if (prov.fieldReview?.status === "verified") {
+          propsRef.current.onClearSpotReview(spot.id);
+        } else {
+          propsRef.current.onSetSpotReview(spot.id, "verified");
+        }
+      };
+
+      const flagBtn = document.createElement("button");
+      flagBtn.type = "button";
+      flagBtn.className = "popup-btn danger";
+      flagBtn.textContent = prov.fieldReview?.status === "flagged" ? "⚠ Flagged (Reset)" : "⚠ Flag Issue";
+      flagBtn.onclick = () => {
+        if (prov.fieldReview?.status === "flagged") {
+          propsRef.current.onClearSpotReview(spot.id);
+        } else {
+          propsRef.current.onSetSpotReview(spot.id, "flagged");
+        }
+      };
+      logRow.append(verifyBtn, flagBtn);
+      popupNode.appendChild(logRow);
+
       if (spot.source === "osm" || spot.source === "benthic") {
         const saveBtn = document.createElement("button");
         saveBtn.type = "button";
@@ -853,20 +938,17 @@ export default function ChartViewport(props: ChartViewportProps) {
     };
 
     for (const spot of visibleSpots) {
+      const prov = resolveSpotProvenance(spot, props.spotReviews[spot.id]);
       const el = document.createElement("div");
       const srcClass = spot.source ? ` src-${spot.source}` : "";
-      el.className = `spot-marker cat-${spot.category}${srcClass}`;
+      el.className = `spot-marker cat-${spot.category} trust-${prov.level}${srcClass}`;
       el.textContent = spot.category === "launch" ? "R" : spot.category === "marina" ? "M" : "⚓";
-      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "benthic" ? " · CORAL ATLAS 5m" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
+      el.title = `${spot.name} [${prov.shortLabel}] (${spot.category.toUpperCase()} · ${spot.depthHint})`;
 
-      const popup = new maplibregl.Popup({ offset: 14, closeButton: true });
-      let hydrated = false;
+      const popup = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: "290px" });
       if (typeof (popup as unknown as { on?: (ev: string, fn: () => void) => void }).on === "function") {
         popup.on("open", () => {
-          if (!hydrated) {
-            hydrated = true;
-            popup.setDOMContent(createSpotPopupNode(spot));
-          }
+          popup.setDOMContent(createSpotPopupNode(spot));
         });
       } else {
         popup.setDOMContent(createSpotPopupNode(spot));
@@ -878,7 +960,7 @@ export default function ChartViewport(props: ChartViewportProps) {
         .addTo(map);
       anchorageMarkersRef.current.push(marker);
     }
-  }, [props.allSpots, props.display.showAnchorages, props.display.showLaunches]);
+  }, [props.allSpots, props.spotReviews, props.display.showAnchorages, props.display.showLaunches]);
 
   // AI Route Proposal Ghost Preview overlay on map (Piton preview-before-commit pattern)
   useEffect(() => {

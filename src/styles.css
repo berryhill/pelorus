@@ -840,6 +840,24 @@ textarea:focus {
   color: var(--cyan);
 }
 
+.spot-marker.trust-verified {
+  box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.72), 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.spot-marker.trust-candidate {
+  border-style: dashed;
+  opacity: 0.88;
+}
+
+.spot-marker.trust-field {
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.9), 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+
+.spot-marker.trust-flagged {
+  border-color: var(--red) !important;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.85), 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
 .spot-cat-badge {
   display: inline-block;
   width: fit-content;
@@ -923,6 +941,284 @@ textarea:focus {
   font-weight: 700;
 }
 
+.spot-trust-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 9px;
+}
+
+.trust-filter-btn {
+  padding: 3px 4px;
+  font: 600 9.5px var(--mono);
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  color: var(--text-muted);
+}
+
+.trust-filter-btn.active {
+  border-color: var(--marine);
+  background: var(--marine-soft);
+  color: var(--marine);
+  font-weight: 700;
+}
+
+.trust-filter-btn.trust-verified.active {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.16);
+  color: #34d399;
+}
+
+.trust-filter-btn.trust-satellite.active {
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+  color: var(--cyan);
+}
+
+.trust-filter-btn.trust-candidate.active {
+  border-color: var(--amber);
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--amber);
+}
+
+.trust-filter-btn.trust-field.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+}
+
+.trust-filter-btn.trust-flagged.active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.spot-badge-group,
+.popup-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.trust-pill {
+  display: inline-flex;
+  align-items: center;
+  font: 700 9px var(--mono);
+  letter-spacing: 0.02em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.trust-pill.trust-verified {
+  background: rgba(52, 211, 153, 0.15);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #34d399;
+}
+
+.trust-pill.trust-satellite {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.trust-pill.trust-candidate {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fbbf24;
+}
+
+.trust-pill.trust-field {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
+
+.trust-pill.trust-flagged {
+  background: var(--red-soft);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: var(--red);
+}
+
+.spot-card.trust-card-flagged {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.spot-card.trust-card-field {
+  border-color: rgba(250, 204, 21, 0.42);
+}
+
+.spot-sources-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.source-chip {
+  display: inline-flex;
+  align-items: center;
+  font: 600 9.5px var(--mono);
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid var(--line);
+  color: var(--text-muted);
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.source-chip:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.source-chip.src-kind-official {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+.source-chip.src-kind-osm {
+  background: rgba(56, 189, 248, 0.11);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.source-chip.src-kind-benthic {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fcd34d;
+}
+
+.source-chip.src-kind-field {
+  background: rgba(250, 204, 21, 0.14);
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.spot-verify-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 10px var(--mono);
+  color: var(--text-dim);
+  padding-top: 2px;
+}
+
+.verify-links-label {
+  color: var(--text-dim);
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
+.spot-verify-links a {
+  color: var(--cyan);
+  text-decoration: none;
+  font-size: 9.5px;
+}
+
+.spot-verify-links a:hover {
+  text-decoration: underline;
+  color: #a5f3fc;
+}
+
+.spot-field-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.spot-field-banner.status-verified {
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fef08a;
+}
+
+.spot-field-banner.status-flagged {
+  background: var(--red-soft);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.tiny-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 0 3px;
+  font: 600 9.5px var(--mono);
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.spot-logbook-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.spot-review-editor {
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+}
+
+.spot-review-editor input {
+  width: 100%;
+  font-size: 10.5px;
+  padding: 4px 6px;
+}
+
+.spot-review-editor-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.popup-prov-summary {
+  font-size: 10px;
+  line-height: 1.35;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.08);
+  border-left: 2px solid var(--line-strong);
+  color: var(--text-muted);
+}
+
+.popup-prov-summary.trust-verified {
+  border-left-color: #34d399;
+}
+
+.popup-prov-summary.trust-satellite {
+  border-left-color: var(--cyan);
+}
+
+.popup-prov-summary.trust-candidate {
+  border-left-color: var(--amber);
+}
+
+.popup-prov-summary.trust-field {
+  border-left-color: #facc15;
+}
+
+.popup-prov-summary.trust-flagged {
+  border-left-color: var(--red);
+  color: #fca5a5;
+}
+
 .spot-list {
   display: grid;
   gap: 7px;
@@ -1001,7 +1297,7 @@ textarea:focus {
 }
 
 .chart-popup {
-  max-width: 220px;
+  max-width: 268px;
   display: grid;
   gap: 5px;
 }

@@ -9,11 +9,21 @@ describe("Pelorus AI frozen context & pelorus-action/v1 parser", () => {
       voyageName: tpl.name,
       revisionId: "rev-test1234",
       state: tpl.state,
+      spotReviews: {
+        "launch-el-arenal": {
+          spotId: "launch-el-arenal",
+          status: "flagged",
+          note: "Heavy shorebreak today",
+          updatedAt: "2026-12-29T18:00:00Z",
+        },
+      },
     });
     expect(prompt).toContain("official_ecdis=false");
     expect(prompt).toContain("visual_verification_required");
     expect(prompt).toContain("Puerto Mutis Ramp");
+    expect(prompt).toContain("[L1/LAUNCH] Puerto Mutis Ramp");
     expect(prompt).toContain("Playa El Arenal Launch (Pedasí)");
+    expect(prompt).toContain("FLAGGED: Heavy shorebreak today");
     expect(prompt).toContain("pelorus-action");
   });
 

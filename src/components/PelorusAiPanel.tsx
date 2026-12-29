@@ -15,6 +15,7 @@ import {
   type ProposeRouteAction,
 } from "../ai/protocol";
 import type { PanamaSpot } from "../chart/panama";
+import type { SpotFieldReview } from "../chart/provenance";
 import type { VoyageStateSpec } from "../chart/source";
 import type { PointMarineWeather } from "../chart/weather";
 import { computeRouteSummary, formatDurationHours, makeId } from "../domain";
@@ -27,6 +28,7 @@ export interface PelorusAiPanelProps {
   readonly extraSpots: readonly PanamaSpot[];
   readonly aiEnabled?: boolean;
   readonly onOpenDownloadLocal?: () => void;
+  readonly spotReviews?: Readonly<Record<string, SpotFieldReview>>;
   readonly previewProposal: ProposeRouteAction | null;
   readonly onPreviewProposal: (proposal: ProposeRouteAction | null) => void;
   readonly onCommitRouteProposal: (proposal: ProposeRouteAction, asNewVoyage: boolean) => Promise<void>;
@@ -58,6 +60,7 @@ export default function PelorusAiPanel({
   extraSpots,
   aiEnabled = true,
   onOpenDownloadLocal,
+  spotReviews,
   previewProposal,
   onPreviewProposal,
   onCommitRouteProposal,
@@ -161,6 +164,7 @@ export default function PelorusAiPanel({
       state,
       liveWeather,
       extraSpots,
+      spotReviews,
     });
 
     try {
