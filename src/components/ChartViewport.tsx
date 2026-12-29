@@ -100,6 +100,13 @@ function buildInitialStyle(display: ChartDisplaySettings): maplibregl.StyleSpeci
         tileSize: 256,
         maxzoom: TILE_SOURCES["ocean-ref"].maxZoom,
       },
+      "coral-benthic": {
+        type: "raster",
+        tiles: ["pelorus-tile://coral-benthic/{z}/{x}/{y}"],
+        tileSize: 256,
+        maxzoom: TILE_SOURCES["coral-benthic"].maxZoom,
+        attribution: TILE_SOURCES["coral-benthic"].attribution,
+      },
       seamarks: {
         type: "raster",
         tiles: ["pelorus-tile://seamarks/{z}/{x}/{y}"],
@@ -142,6 +149,13 @@ function buildInitialStyle(display: ChartDisplaySettings): maplibregl.StyleSpeci
         source: "osm",
         layout: { visibility: showOsm ? "visible" : "none" },
         paint: { "raster-opacity": 1 },
+      },
+      {
+        id: "layer-coral-benthic",
+        type: "raster",
+        source: "coral-benthic",
+        layout: { visibility: display.showCoralBenthic ? "visible" : "none" },
+        paint: { "raster-opacity": 0.68 },
       },
       {
         id: "layer-ocean-ref",
@@ -418,6 +432,7 @@ export default function ChartViewport(props: ChartViewportProps) {
     setVis("layer-ocean", showOcean);
     setVis("layer-satellite", showSat);
     setVis("layer-osm", showOsm);
+    setVis("layer-coral-benthic", props.display.showCoralBenthic);
     setVis("layer-ocean-ref", props.display.showOceanContours);
     setVis("layer-seamarks", props.display.showSeamarks);
 
@@ -698,16 +713,17 @@ export default function ChartViewport(props: ChartViewportProps) {
       const b = map.getBounds();
       const discovered = await scanAreaMarineSpots(
         { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() },
-        propsRef.current.allSpots.filter(s => s.source !== "osm"),
+        propsRef.current.allSpots.filter(s => s.source !== "osm" && s.source !== "benthic"),
       );
       const ramps = discovered.filter(s => s.category === "launch").length;
-      const anchors = discovered.filter(s => s.category === "anchorage").length;
+      const sandPockets = discovered.filter(s => s.source === "benthic").length;
+      const osmAnchors = discovered.filter(s => s.category === "anchorage" && s.source === "osm").length;
       const marinas = discovered.filter(s => s.category === "marina").length;
       propsRef.current.onDiscoveredSpots(
         discovered,
         discovered.length > 0
-          ? `OSM/OpenSeaMap scan found ${discovered.length} spots (${ramps} ramps, ${anchors} anchorages, ${marinas} marinas)`
-          : "No additional OSM/OpenSeaMap spots found in this view — zoom out or drop a custom spot (+ Spot)",
+          ? `Area scan found ${discovered.length} spots (${sandPockets} Coral Atlas sand pockets, ${osmAnchors} OSM anchorages, ${ramps} ramps, ${marinas} marinas)`
+          : "No additional OSM or Coral Atlas sand pockets found in this view — zoom in on a reef/coast or drop a custom spot (+ Spot)",
       );
     } catch (err) {
       propsRef.current.onDiscoveredSpots(
@@ -749,13 +765,20 @@ export default function ChartViewport(props: ChartViewportProps) {
       const srcClass = spot.source ? ` src-${spot.source}` : "";
       el.className = `spot-marker cat-${spot.category}${srcClass}`;
       el.textContent = spot.category === "launch" ? "R" : spot.category === "marina" ? "M" : "⚓";
-      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
+      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "benthic" ? " · CORAL ATLAS 5m" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
 
       const popupNode = document.createElement("div");
       popupNode.className = "chart-popup";
       const badge = document.createElement("span");
       badge.className = `spot-cat-badge cat-${spot.category}`;
-      const srcTag = spot.source === "osm" ? " · OSM LIVE" : spot.source === "user" ? " · MY SPOT" : "";
+      const srcTag =
+        spot.source === "osm"
+          ? " · OSM LIVE"
+          : spot.source === "benthic"
+            ? " · CORAL ATLAS 5m"
+            : spot.source === "user"
+              ? " · MY SPOT"
+              : "";
       badge.textContent =
         spot.category === "launch"
           ? `BOAT LAUNCH · ${(spot.launchSurface ?? "ramp").replace("-", " ").toUpperCase()}${srcTag}`
@@ -817,7 +840,7 @@ export default function ChartViewport(props: ChartViewportProps) {
       actions.append(startBtn, addBtn);
       popupNode.appendChild(actions);
 
-      if (spot.source === "osm") {
+      if (spot.source === "osm" || spot.source === "benthic") {
         const saveBtn = document.createElement("button");
         saveBtn.type = "button";
         saveBtn.className = "popup-btn secondary";
@@ -1123,6 +1146,19 @@ export default function ChartViewport(props: ChartViewportProps) {
           </button>
           <button
             type="button"
+            className={`hud-chip benthic${props.display.showCoralBenthic ? " active" : ""}`}
+            onClick={() =>
+              props.onToggleDisplay(
+                { showCoralBenthic: !props.display.showCoralBenthic },
+                "Toggle Allen Coral Atlas 5m reef & sand benthic map",
+              )
+            }
+            title="Allen Coral Atlas 5m Reef & Sand Benthic map (Sand vs Coral vs Seagrass)"
+          >
+            Reef/Sand
+          </button>
+          <button
+            type="button"
             className="hud-chip refresh"
             disabled={marineLoading || !anyMarineOverlay}
             onClick={() => void sampleMarineViewport()}
@@ -1131,6 +1167,16 @@ export default function ChartViewport(props: ChartViewportProps) {
             {marineLoading ? "Loading…" : "↻ Area"}
           </button>
         </div>
+
+        {props.display.showCoralBenthic && (
+          <div className="benthic-legend" data-testid="benthic-legend">
+            <span><i className="sw-sand" />Sand</span>
+            <span><i className="sw-seagrass" />Seagrass</span>
+            <span><i className="sw-coral" />Coral</span>
+            <span><i className="sw-rubble" />Rubble</span>
+            <span><i className="sw-rock" />Rock</span>
+          </div>
+        )}
 
         {anyMarineOverlay && maxHour > 0 && (
           <div className="marine-scrubber">

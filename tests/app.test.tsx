@@ -63,11 +63,19 @@ describe("Pelorus workbench UI", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Custody/i }));
     expect(screen.getByText(/Canonical Source/i)).toBeInTheDocument();
 
-    // Switch to Launches & Spots directory and filter to boat ramps
+    // Switch to Launches & Spots directory and filter to boat ramps & anchorages
     fireEvent.click(screen.getByRole("tab", { name: /Launches & Spots/i }));
     fireEvent.click(screen.getByRole("button", { name: "Ramps" }));
     expect(screen.getByText("Puerto Mutis Ramp (Montijo)")).toBeInTheDocument();
     expect(screen.getByText("Playa El Arenal Launch (Pedasí)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Anchors" }));
+    expect(screen.getByText("Red Frog Marina / Bahía Honda")).toBeInTheDocument();
+    expect(screen.getByText("Cayo Zapatilla No. 1 (West Sand Lee)")).toBeInTheDocument();
+
+    // Toggle Allen Coral Atlas 5m Reef/Sand overlay chip and verify benthic legend renders
+    expect(screen.queryByTestId("benthic-legend")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reef/Sand" }));
+    expect(await screen.findByTestId("benthic-legend")).toBeInTheDocument();
 
     // Switch back to Voyages & Layers and toggle Focus mode
     fireEvent.click(screen.getByRole("tab", { name: /Voyages & Layers/i }));

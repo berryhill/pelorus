@@ -36,6 +36,7 @@ export default function OfflineCacheModal({
     satellite: true,
     ocean: true,
     "ocean-ref": true,
+    "coral-benthic": false,
     seamarks: true,
     osm: false,
   });

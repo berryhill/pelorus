@@ -8,12 +8,28 @@ import maplibregl from "maplibre-gl";
 import type { LatLon } from "../domain";
 import { getTileBlob, putTileBlob } from "../storage/blobStore";
 
-export type TileSourceId = "satellite" | "ocean" | "ocean-ref" | "seamarks" | "osm";
+export type TileSourceId = "satellite" | "ocean" | "ocean-ref" | "coral-benthic" | "seamarks" | "osm";
 
 export interface TileCoord {
   readonly z: number;
   readonly x: number;
   readonly y: number;
+}
+
+const WEB_MERCATOR_HALF_WORLD = 20037508.342789244;
+
+/**
+ * Converts a Slippy map XYZ tile coordinate into an EPSG:3857 Web Mercator bounding box
+ * [minX, minY, maxX, maxY] suitable for OGC WMS 1.1.1 GetMap requests.
+ */
+export function tileToWebMercatorBbox(z: number, x: number, y: number): readonly [number, number, number, number] {
+  const n = 2 ** z;
+  const tileSpan = (2 * WEB_MERCATOR_HALF_WORLD) / n;
+  const minX = -WEB_MERCATOR_HALF_WORLD + x * tileSpan;
+  const maxX = minX + tileSpan;
+  const maxY = WEB_MERCATOR_HALF_WORLD - y * tileSpan;
+  const minY = maxY - tileSpan;
+  return [minX, minY, maxX, maxY];
 }
 
 export const TILE_SOURCES: Record<TileSourceId, {
@@ -39,6 +55,15 @@ export const TILE_SOURCES: Record<TileSourceId, {
     attribution: "Tiles © Esri, GEBCO, NOAA",
     maxZoom: 10,
     url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/${z}/${y}/${x}`,
+  },
+  "coral-benthic": {
+    label: "Allen Coral Atlas Reef & Sand (5m)",
+    attribution: "Benthic © Allen Coral Atlas (CC BY 4.0)",
+    maxZoom: 16,
+    url: (z, x, y) => {
+      const [minX, minY, maxX, maxY] = tileToWebMercatorBbox(z, x, y);
+      return `https://allencoralatlas.org/geoserver/ows?service=WMS&version=1.1.1&request=GetMap&layers=coral-atlas:benthic_data_verbose&styles=&srs=EPSG:3857&bbox=${minX.toFixed(3)},${minY.toFixed(3)},${maxX.toFixed(3)},${maxY.toFixed(3)}&width=256&height=256&format=image/png&transparent=true`;
+    },
   },
   seamarks: {
     label: "OpenSeaMap Seamarks (Buoys & Lights)",
@@ -171,7 +196,7 @@ export function ensurePelorusTileProtocol(): void {
         mode: "cors",
       });
       if (!response.ok) {
-        if (source === "seamarks" || source === "ocean-ref") {
+        if (source === "seamarks" || source === "ocean-ref" || source === "coral-benthic") {
           return { data: TRANSPARENT_1X1_PNG.buffer.slice(0) };
         }
         throw new Error(`Tile HTTP ${response.status}`);
@@ -182,7 +207,7 @@ export function ensurePelorusTileProtocol(): void {
       void putTileBlob(key, new Uint8Array(buf.slice(0)), ct);
       return { data: buf };
     } catch (err) {
-      if (source === "seamarks" || source === "ocean-ref") {
+      if (source === "seamarks" || source === "ocean-ref" || source === "coral-benthic") {
         return { data: TRANSPARENT_1X1_PNG.buffer.slice(0) };
       }
       throw err;

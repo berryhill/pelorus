@@ -43,6 +43,7 @@ export interface ChartDisplaySettings {
   readonly satelliteBlend: number; // 0..1 when ocean+satellite hybrid blend is active
   readonly showSeamarks: boolean; // OpenSeaMap buoys/lights/TSS
   readonly showOceanContours: boolean; // Esri Ocean bathymetry reference labels & contours
+  readonly showCoralBenthic: boolean; // Allen Coral Atlas 5m reef/sand/seagrass benthic overlay
   readonly showLaunches: boolean; // Built-in Panama boat ramps & beach launches
   readonly showAnchorages: boolean; // Built-in Panama anchorages & marinas
   readonly showLegLabels: boolean; // On-map NM & °M callouts
@@ -72,6 +73,7 @@ export const DEFAULT_CHART_DISPLAY: ChartDisplaySettings = Object.freeze({
   satelliteBlend: 0.72,
   showSeamarks: true,
   showOceanContours: true,
+  showCoralBenthic: false,
   showLaunches: true,
   showAnchorages: true,
   showLegLabels: true,
@@ -158,6 +160,7 @@ export function validateVoyageStateSpec(input: unknown): VoyageStateSpec {
     satelliteBlend: Number(finiteRange(dRaw.satelliteBlend ?? DEFAULT_CHART_DISPLAY.satelliteBlend, 0, 1, "display.satelliteBlend").toFixed(2)),
     showSeamarks: typeof dRaw.showSeamarks === "boolean" ? dRaw.showSeamarks : DEFAULT_CHART_DISPLAY.showSeamarks,
     showOceanContours: typeof dRaw.showOceanContours === "boolean" ? dRaw.showOceanContours : DEFAULT_CHART_DISPLAY.showOceanContours,
+    showCoralBenthic: typeof dRaw.showCoralBenthic === "boolean" ? dRaw.showCoralBenthic : DEFAULT_CHART_DISPLAY.showCoralBenthic,
     showLaunches: typeof dRaw.showLaunches === "boolean" ? dRaw.showLaunches : DEFAULT_CHART_DISPLAY.showLaunches,
     showAnchorages: typeof dRaw.showAnchorages === "boolean" ? dRaw.showAnchorages : DEFAULT_CHART_DISPLAY.showAnchorages,
     showLegLabels: typeof dRaw.showLegLabels === "boolean" ? dRaw.showLegLabels : DEFAULT_CHART_DISPLAY.showLegLabels,

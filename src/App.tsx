@@ -231,7 +231,7 @@ export default function App({ app }: AppProps) {
     const q = spotQuery.trim().toLowerCase();
     return allSpots.filter(s => {
       if (spotFilter === "user" && s.source !== "user") return false;
-      else if (spotFilter === "osm" && s.source !== "osm") return false;
+      else if (spotFilter === "osm" && s.source !== "osm" && s.source !== "benthic") return false;
       else if (
         (spotFilter === "launch" || spotFilter === "anchorage" || spotFilter === "marina") &&
         s.category !== spotFilter
@@ -239,7 +239,7 @@ export default function App({ app }: AppProps) {
         return false;
       }
       if (!q) return true;
-      const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""}`.toLowerCase();
+      const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""} ${s.protection ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
   }, [allSpots, spotFilter, spotQuery]);
@@ -650,9 +650,9 @@ export default function App({ app }: AppProps) {
                       type="button"
                       className="compact-btn accent"
                       onClick={() => setScanTrigger(n => n + 1)}
-                      title="Query live OpenStreetMap / OpenSeaMap for boat ramps, anchorages & marinas in current map view"
+                      title="Scan visible area for live OSM ramps/anchorages AND 5m Allen Coral Atlas reef sand pockets"
                     >
-                      ⌖ Scan Area (OSM)
+                      ⌖ Scan Area (OSM + Sand)
                     </button>
                     <button
                       type="button"
@@ -721,7 +721,7 @@ export default function App({ app }: AppProps) {
                                 ? "Marinas"
                                 : cat === "user"
                                   ? `Mine (${customSpots.length})`
-                                  : `OSM (${discoveredSpots.length})`}
+                                  : `Scan (${discoveredSpots.length})`}
                       </button>
                     ))}
                   </div>
@@ -737,7 +737,13 @@ export default function App({ app }: AppProps) {
                             {spot.category === "launch"
                               ? (spot.launchSurface ?? "launch").replace("-", " ")
                               : spot.category}
-                            {spot.source === "osm" ? " · OSM" : spot.source === "user" ? " · ★" : ""}
+                            {spot.source === "osm"
+                              ? " · OSM"
+                              : spot.source === "benthic"
+                                ? " · SAND 5m"
+                                : spot.source === "user"
+                                  ? " · ★"
+                                  : ""}
                           </span>
                           <small className={`coast-tag coast-${spot.coast.toLowerCase()}`}>{spot.region}</small>
                         </div>
@@ -773,7 +779,7 @@ export default function App({ app }: AppProps) {
                             + Add Stop
                           </button>
                         </div>
-                        {spot.source === "osm" && (
+                        {(spot.source === "osm" || spot.source === "benthic") && (
                           <button
                             type="button"
                             className="compact-btn"
@@ -926,6 +932,14 @@ export default function App({ app }: AppProps) {
                     onChange={e => updateDisplay({ showOceanContours: e.target.checked }, "Toggle ocean contours")}
                   />
                   <span>Ocean Bathymetry Contours</span>
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={activeState.display.showCoralBenthic}
+                    onChange={e => updateDisplay({ showCoralBenthic: e.target.checked }, "Toggle Allen Coral Atlas benthic reef/sand map")}
+                  />
+                  <span>Reef &amp; Sand Benthic (Coral Atlas 5m)</span>
                 </label>
                 <label className="check-row">
                   <input

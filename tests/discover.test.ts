@@ -1,36 +1,125 @@
 import { describe, expect, it } from "vitest";
 import { parsePelorusAiResponse } from "../src/ai/protocol";
-import { parseOverpassSpots } from "../src/chart/discover";
+import { parseCoralAtlasSandPockets, parseOverpassSpots } from "../src/chart/discover";
 import { exportSpotsGpx, parseSpotsPackFile } from "../src/chart/io";
 import { PANAMA_SPOTS } from "../src/chart/panama";
+import { TILE_SOURCES, tileToWebMercatorBbox } from "../src/chart/tileCache";
 
-describe("San Blas catalog, Overpass OSM discovery & GPX spots packs", () => {
-  it("includes comprehensive built-in San Blas cruiser anchorages & mainland access", () => {
+describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GPX packs", () => {
+  it("includes comprehensive satellite-verified San Blas & Bocas del Toro anchorages with unique IDs", () => {
+    const ids = PANAMA_SPOTS.map(s => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
     const sanBlas = PANAMA_SPOTS.filter(s => s.region === "San Blas");
-    expect(sanBlas.length).toBeGreaterThanOrEqual(14);
+    expect(sanBlas.length).toBeGreaterThanOrEqual(45);
     expect(sanBlas.some(s => s.name.includes("Porvenir"))).toBe(true);
     expect(sanBlas.some(s => s.name.includes("Banedup"))).toBe(true);
     expect(sanBlas.some(s => s.name.includes("Isla Perro"))).toBe(true);
     expect(sanBlas.some(s => s.name.includes("Coco Bandero"))).toBe(true);
     expect(sanBlas.some(s => s.name.includes("Snug Harbor"))).toBe(true);
+    expect(sanBlas.some(s => s.name.includes("Waisaladup"))).toBe(true);
+    expect(sanBlas.some(s => s.name.includes("Caledonia"))).toBe(true);
     expect(sanBlas.some(s => s.name.includes("Cartí") && s.category === "launch")).toBe(true);
+
+    // Verify corrected Isla Pino coordinate sits in actual eastern Guna Yala (~ -77.76)
+    const islaPino = sanBlas.find(s => s.id === "anc-isla-pinos");
+    expect(islaPino).toBeDefined();
+    expect(islaPino!.lon).toBeGreaterThan(-77.82);
+    expect(islaPino!.lon).toBeLessThan(-77.70);
+
+    const bocas = PANAMA_SPOTS.filter(s => s.region === "Bocas del Toro");
+    expect(bocas.length).toBeGreaterThanOrEqual(26);
+    expect(bocas.filter(s => s.category === "anchorage").length).toBeGreaterThanOrEqual(24);
+    expect(bocas.some(s => s.name.includes("Dolphin Bay"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Red Frog"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Crawl Cay"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Zapatilla"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Bluefield"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Starfish Beach"))).toBe(true);
+    expect(bocas.some(s => s.name.includes("Boca del Drago"))).toBe(true);
   });
 
-  it("classifies Overpass OSM slipways, anchorages, and harbors and deduplicates nearby curated spots", () => {
+  it("classifies Overpass OSM slipways, anchorages, moorings & harbors and deduplicates nearby curated spots", () => {
     const parsed = parseOverpassSpots(
       [
-        { type: "node", id: 1, lat: 9.4421, lon: -78.587, tags: { "seamark:type": "anchorage", name: "Narganá South Anchorage" } },
+        { type: "node", id: 1, lat: 9.4421, lon: -78.599, tags: { "seamark:type": "anchorage", name: "Narganá West Anchorage" } },
         { type: "way", id: 2, center: { lat: 8.51, lon: -79.89 }, tags: { leisure: "slipway", surface: "concrete", name: "San Carlos Ramp" } },
-        // Duplicate right on top of Playa El Arenal curated launch (should be deduplicated!)
         { type: "node", id: 3, lat: 7.5585, lon: -80.0188, tags: { leisure: "slipway", name: "El Arenal Duplicate" } },
+        { type: "node", id: 4, lat: 9.339, lon: -82.229, tags: { mooring: "yes", name: "Carenero Public Mooring" } },
+        { type: "node", id: 5, lat: 9.338, lon: -82.237, tags: { mooring: "private", name: "Private Dock Mooring" } },
       ],
       PANAMA_SPOTS,
     );
-    expect(parsed).toHaveLength(2);
+    expect(parsed).toHaveLength(3);
     expect(parsed[0].category).toBe("anchorage");
     expect(parsed[0].source).toBe("osm");
     expect(parsed[1].category).toBe("launch");
     expect(parsed[1].launchSurface).toBe("concrete-ramp");
+    expect(parsed[2].category).toBe("anchorage");
+    expect(parsed[2].name).toBe("Carenero Public Mooring");
+  });
+
+  it("parses Allen Coral Atlas 5m sheltered lagoons, snaps onto nearby Sand patches, and deduplicates", () => {
+    const geomFeatures = [
+      {
+        id: "geom.1",
+        properties: { class_name: "Deep Lagoon", area_sqkm: 0.14 },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-78.41, 9.39], [-78.40, 9.39], [-78.40, 9.40], [-78.41, 9.40], [-78.41, 9.39]]],
+        },
+      },
+      // Reef Crest must be ignored (not sheltered!)
+      {
+        id: "geom.2",
+        properties: { class_name: "Reef Crest", area_sqkm: 0.25 },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-78.42, 9.42], [-78.41, 9.42], [-78.41, 9.43], [-78.42, 9.42]]],
+        },
+      },
+      // Right on top of curated Swimming Pool (must be deduplicated)
+      {
+        id: "geom.3",
+        properties: { class_name: "Deep Lagoon", area_sqkm: 0.2 },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-78.726, 9.577], [-78.724, 9.577], [-78.724, 9.578], [-78.726, 9.577]]],
+        },
+      },
+    ];
+    const benthicFeatures = [
+      {
+        id: "benth.1",
+        properties: { class_name: "Sand", area_sqkm: 0.04 },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-78.406, 9.394], [-78.404, 9.394], [-78.404, 9.396], [-78.406, 9.394]]],
+        },
+      },
+    ];
+
+    const pockets = parseCoralAtlasSandPockets(geomFeatures, benthicFeatures, PANAMA_SPOTS);
+    expect(pockets).toHaveLength(1);
+    expect(pockets[0].source).toBe("benthic");
+    expect(pockets[0].category).toBe("anchorage");
+    expect(pockets[0].region).toBe("San Blas");
+    expect(pockets[0].holding).toContain("Sand");
+    expect(pockets[0].lat).toBeCloseTo(9.3946, 3);
+    expect(pockets[0].lon).toBeCloseTo(-78.4053, 3);
+  });
+
+  it("computes valid EPSG:3857 Web Mercator WMS URLs for Allen Coral Atlas 5m benthic tiles", () => {
+    const [minX, minY, maxX, maxY] = tileToWebMercatorBbox(1, 0, 0);
+    expect(minX).toBeCloseTo(-20037508.34, 1);
+    expect(maxX).toBeCloseTo(0, 1);
+    expect(minY).toBeCloseTo(0, 1);
+    expect(maxY).toBeCloseTo(20037508.34, 1);
+
+    const url = TILE_SOURCES["coral-benthic"].url(14, 4609, 7754);
+    expect(url).toContain("allencoralatlas.org/geoserver/ows");
+    expect(url).toContain("coral-atlas:benthic_data_verbose");
+    expect(url).toContain("EPSG:3857");
   });
 
   it("round-trips custom anchorages/launches via GPX spots pack import & export", () => {
