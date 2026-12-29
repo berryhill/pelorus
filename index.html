@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b121b" />
+    <title>Pelorus — Panama Nautical Chart & Route Workbench</title>
+    <style>
+      html,body{margin:0;width:100%;height:100%;background:#060b11;color:#eef5fc;font-family:Inter,ui-sans-serif,system-ui,sans-serif}
+      .pelorus-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;box-sizing:border-box;text-align:center;background:radial-gradient(circle at 50% -20%,#162636,#060b11 52%)}
+      .pelorus-boot-brand{display:inline-flex;align-items:center;gap:10px;font-size:15px;font-weight:800;letter-spacing:.12em;color:#eef5fc}
+      .pelorus-boot-mark{width:26px;height:26px;border-radius:6px;background:linear-gradient(135deg,#f47a35,#fb923c);color:#060b11;display:inline-grid;place-items:center;font-weight:900;letter-spacing:0}
+      .pelorus-boot-msg{margin:0;max-width:460px;font-size:13px;line-height:1.5;color:#93a9bf}
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <main id="pelorus-boot" class="pelorus-boot" role="status" aria-live="polite">
+        <div class="pelorus-boot-brand"><span class="pelorus-boot-mark" aria-hidden="true">N</span><span>PELORUS</span></div>
+        <p id="pelorus-boot-msg" class="pelorus-boot-msg">Opening Panama nautical chart workspace…</p>
+      </main>
+    </div>
+    <script>
+      (function () {
+        function showBootError(detail) {
+          var msg = document.getElementById("pelorus-boot-msg");
+          if (msg) {
+            msg.textContent = "Pelorus failed to start: " + (detail || "Unknown startup error");
+            msg.style.color = "#f87171";
+          }
+        }
+        window.addEventListener("error", function (e) {
+          showBootError(e && e.message);
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) {
+          var r = e && e.reason;
+          showBootError(r && r.message ? r.message : String(r || "Unhandled rejection"));
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
