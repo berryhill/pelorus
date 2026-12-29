@@ -25,17 +25,40 @@ official_ecdis = false
 autopilot_actuation = false
 ```
 
-## Quickstart
+## Architecture: Hosted Web + Local Offline
+
+Pelorus runs in two complementary modes from a single codebase:
+
+1. **Hosted Web Mode (`hosted-web` on Kubernetes)** — Surf the live shared catalog (428+ verified boat launches, marinas & anchorages) right in your browser with **zero user accounts, zero login, and zero server-side user storage**. Routes and custom spots live ephemerally in `sessionStorage` and can be exported anytime as `.gpx` or `.pelorus-custody.json`.
+2. **Downloaded Local Mode (`local`)** — Clone and run Pelorus on your own machine (`./launch-pelorus.sh` or `pnpm dev`). Your local install **automatically pulls fresh verified data** from the hosted catalog feed (`/api/catalog/v1/bundle.json`, cached with `ETag` + IndexedDB) while keeping **all your voyages, immutable custody history, custom spots, offline chart tiles, and Pelorus AI (Ollama / `agy` / BYO API) 100% local**.
+
+### Open Data Feeds
+
+- `GET /api/runtime` — Announces runtime mode (`hosted-web` vs. `local`) and catalog digest
+- `GET /api/catalog/v1/bundle.json` — CORS-enabled, ETag-cached canonical catalog (`pelorus-catalog/v1`)
+- `GET /api/catalog/v1/spots.geojson` — Standard GeoJSON FeatureCollection of all verified spots
+- `GET /healthz` — Kubernetes liveness & readiness probe
+
+## Quickstart (Local Mode)
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5175`.
+Open `http://127.0.0.1:5175`. Override the upstream data server with `PELORUS_UPSTREAM_CATALOG_URL` (or edit it inside the **Data Sync** modal).
 
-## Verification
+## Production Build & Kubernetes Deployment
 
 ```bash
-pnpm verify
+pnpm verify          # typecheck, unit tests, SPA build & production server bundle
+pnpm start:prod      # serves hosted-web mode on http://0.0.0.0:8080
 ```
+
+Deploy to Kubernetes with Helm (`./helm`):
+
+```bash
+helm upgrade --install pelorus ./helm -f ./helm/values.yaml
+```
+
+Set `ingress.host` and `env.PELORUS_PUBLIC_URL` in `helm/values.yaml` when binding a custom domain.

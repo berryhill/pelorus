@@ -1,7 +1,8 @@
 /**
- * Browser-local durable IndexedDB store for user-saved custom anchorages,
- * boat launches/ramps, and imported GPX/KML cruiser waypoint packs.
- * Transparently falls back to memory in headless/jsdom tests.
+ * Browser-local store for user-saved custom anchorages, boat launches/ramps,
+ * and imported GPX/KML cruiser waypoint packs.
+ * - Local mode: durable IndexedDB persistence (survives browser restarts & offline passages)
+ * - Hosted web mode (`sessionOnly: true`): ephemeral `sessionStorage` (zero server user data)
  */
 
 import type { PanamaSpot } from "../chart/panama";
@@ -9,6 +10,7 @@ import type { PanamaSpot } from "../chart/panama";
 const DB_NAME = "pelorus-custom-spots-v1";
 const STORE_NAME = "spots";
 const RECORD_KEY = "user-spots";
+const SESSION_KEY = "pelorus-session-custom-spots-v1";
 
 let memorySpots: PanamaSpot[] = [];
 
@@ -31,7 +33,18 @@ function openSpotsDb(): Promise<IDBDatabase | null> {
   });
 }
 
-export async function loadCustomSpots(): Promise<readonly PanamaSpot[]> {
+export async function loadCustomSpots(sessionOnly = false): Promise<readonly PanamaSpot[]> {
+  if (sessionOnly) {
+    if (typeof sessionStorage === "undefined") return structuredClone(memorySpots);
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? (parsed as PanamaSpot[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
   const db = await openSpotsDb();
   if (!db) return structuredClone(memorySpots);
   return new Promise(resolve => {
@@ -54,9 +67,21 @@ export async function loadCustomSpots(): Promise<readonly PanamaSpot[]> {
   });
 }
 
-export async function saveCustomSpots(spots: readonly PanamaSpot[]): Promise<readonly PanamaSpot[]> {
+export async function saveCustomSpots(spots: readonly PanamaSpot[], sessionOnly = false): Promise<readonly PanamaSpot[]> {
   const clean: PanamaSpot[] = spots.map(s => ({ ...s, source: "user" }));
   memorySpots = structuredClone(clean);
+
+  if (sessionOnly) {
+    if (typeof sessionStorage !== "undefined") {
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(clean));
+      } catch {
+        // ignore quota issues
+      }
+    }
+    return structuredClone(clean);
+  }
+
   const db = await openSpotsDb();
   if (!db) return structuredClone(memorySpots);
   await new Promise<void>(resolve => {

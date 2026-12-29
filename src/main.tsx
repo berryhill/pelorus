@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { detectRuntimeInfo } from "./runtimeMode";
 import { openVoyageRepository } from "./storage/repository";
 import { VoyageApplication } from "./workspace";
 import "./styles.css";
@@ -12,7 +13,8 @@ declare global {
 }
 
 async function bootstrap() {
-  const repo = await openVoyageRepository();
+  const runtime = await detectRuntimeInfo();
+  const repo = await openVoyageRepository({ sessionOnly: runtime.sessionOnly });
   const app = await VoyageApplication.open(repo);
   window.pelorusBridge = app.createBridgeFacade();
 
@@ -20,7 +22,7 @@ async function bootstrap() {
   if (!rootEl) throw new Error("Missing #root mount element");
   createRoot(rootEl).render(
     <StrictMode>
-      <App app={app} />
+      <App app={app} runtime={runtime} />
     </StrictMode>,
   );
 }

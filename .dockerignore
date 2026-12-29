@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-server
+.git
+.worktrees
+test-results
+coverage
+*.local

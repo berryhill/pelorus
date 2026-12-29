@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pelorus
+description: Pelorus — Free Panama, Costa Rica & Colombia Nautical Chart, Boat Launches, Anchorages & Open Catalog Server
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
