@@ -3,7 +3,7 @@
  * modeled directly after Piton's propose -> preview -> human-approved commit protocol.
  */
 
-import { PANAMA_SPOTS, type PanamaSpot, type SpotCategory } from "../chart/panama";
+import { inferRegionalCoast, PANAMA_SPOTS, type PanamaSpot, type SpotCategory } from "../chart/panama";
 import {
   DEFAULT_VESSEL_PROFILE,
   type HazardPin,
@@ -17,6 +17,7 @@ import {
   computeRouteSummary,
   formatBearing,
   formatDurationHours,
+  haversineDistanceNm,
   makeId,
   PELORUS_SAFETY_TRUTH,
 } from "../domain";
@@ -181,7 +182,7 @@ export function parsePelorusAiResponse(markdown: string): ParsedAiResponse {
               id: makeId("spot"),
               name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 80) : `AI Spot ${idx + 1}`,
               region: typeof o.region === "string" && o.region.trim() ? o.region.trim().slice(0, 40) : "San Blas",
-              coast: lat >= 9.05 ? "Caribbean" : "Pacific",
+              coast: inferRegionalCoast(lat, lon),
               category: cat,
               source: "user",
               lat: Number(lat.toFixed(6)),
@@ -252,22 +253,55 @@ export function buildPelorusSystemPrompt(params: {
           .join("\n")
       : "  (not yet fetched for active route; user can click 'Check Route' or inspect live map vectors)";
 
-  const allKnownSpots = [...PANAMA_SPOTS, ...(params.extraSpots ?? []).slice(0, 40)];
-  const catalogText = allKnownSpots.map(s => {
-    const extra =
-      s.category === "launch"
-        ? `surface=${s.launchSurface ?? "ramp"}, tide=${s.tideWindow ?? "mid-to-high"}, access=${s.vehicleNote ?? ""}`
-        : `holding=${s.holding ?? "sand"}, shelter=${s.protection ?? ""}`;
-    return `  - [${s.category.toUpperCase()}] ${s.name} (${s.region}/${s.coast}) @ (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}) | ${s.depthHint} | ${extra}`;
-  }).join("\n");
+  // Rank built-in catalog by proximity to active voyage centroid so local Ollama stays fast
+  // while keeping the nearest 150 spots + every major marina across Panama, Costa Rica & Colombia grounded.
+  const refPoint =
+    params.state.waypoints.length > 0
+      ? {
+          lat: params.state.waypoints.reduce((sum, wp) => sum + wp.lat, 0) / params.state.waypoints.length,
+          lon: params.state.waypoints.reduce((sum, wp) => sum + wp.lon, 0) / params.state.waypoints.length,
+        }
+      : { lat: 8.8, lon: -80.0 };
 
-  return `You are **Pelorus AI**, a concise, practical Panama marine navigation, boat-launch, and anchorage copilot inside the Pelorus nautical chart workbench.
+  const rankedBuiltIn = [...PANAMA_SPOTS].sort(
+    (a, b) => haversineDistanceNm(refPoint, a) - haversineDistanceNm(refPoint, b),
+  );
+  const selectedIds = new Set<string>();
+  const selectedSpots: PanamaSpot[] = [];
+  for (const s of rankedBuiltIn.slice(0, 150)) {
+    selectedIds.add(s.id);
+    selectedSpots.push(s);
+  }
+  for (const s of PANAMA_SPOTS) {
+    if (!selectedIds.has(s.id) && s.category === "marina") {
+      selectedIds.add(s.id);
+      selectedSpots.push(s);
+    }
+  }
+  for (const s of (params.extraSpots ?? []).slice(0, 40)) {
+    if (!selectedIds.has(s.id)) {
+      selectedIds.add(s.id);
+      selectedSpots.push(s);
+    }
+  }
+
+  const catalogText = selectedSpots
+    .map(s => {
+      const extra =
+        s.category === "launch"
+          ? `${s.launchSurface ?? "ramp"}, ${s.tideWindow ?? "mid-to-high"}`
+          : s.holding ?? "sand";
+      return `  - [${s.category.toUpperCase()}] ${s.name} (${s.region}/${s.coast}) @ (${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}) | ${s.depthHint} | ${extra}`;
+    })
+    .join("\n");
+
+  return `You are **Pelorus AI**, a concise, practical Panama, Costa Rica & Colombia marine navigation, boat-launch, and anchorage copilot inside the Pelorus nautical chart workbench.
 
 SAFETY INVARIANTS (ALWAYS PRESERVE):
 - navigation_advisory=${PELORUS_SAFETY_TRUTH.navigation_advisory}
 - official_ecdis=${String(PELORUS_SAFETY_TRUTH.official_ecdis)}
 - autopilot_actuation=${String(PELORUS_SAFETY_TRUTH.autopilot_actuation)}
-- Never invent fake coordinates when a verified spot exists in the catalog below. Always remind mariners to visually verify coral passes, river bars, and Pacific tide windows (4-5m swing on Pacific coast).
+- Never invent fake coordinates when a verified spot exists in the catalog below. Always remind mariners to visually verify coral passes, river bars, border clearances (CR/PA/CO), and Pacific tide windows (3-5m swing on Pacific coast).
 
 ACTIVE VOYAGE CONTEXT (FROZEN SNAPSHOT):
 - Voyage: ${params.voyageName} (rev: ${params.revisionId ?? "none"})
@@ -279,7 +313,7 @@ ${activeWaypointsText}
 - Live Marine Conditions:
 ${weatherText}
 
-VERIFIED PANAMA LAUNCHES, MARINAS & ANCHORAGES CATALOG:
+VERIFIED PANAMA, COSTA RICA & COLOMBIA LAUNCHES, MARINAS & ANCHORAGES (NEAREST + REGIONAL HUBS):
 ${catalogText}
 
 HOW TO PROPOSE CHART ROUTES OR HAZARDS (PITON PROPOSE -> PREVIEW -> COMMIT PROTOCOL):

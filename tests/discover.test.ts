@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parsePelorusAiResponse } from "../src/ai/protocol";
 import { parseCoralAtlasSandPockets, parseOverpassSpots } from "../src/chart/discover";
 import { exportSpotsGpx, parseSpotsPackFile } from "../src/chart/io";
-import { PANAMA_SPOTS } from "../src/chart/panama";
+import { inferRegionalCoast, PANAMA_REGIONS, PANAMA_SPOTS } from "../src/chart/panama";
 import { TILE_SOURCES, tileToWebMercatorBbox } from "../src/chart/tileCache";
 
 describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GPX packs", () => {
@@ -39,14 +39,40 @@ describe("Bocas & San Blas verified catalog, Overpass/Coral Atlas discovery & GP
     expect(bocas.some(s => s.name.includes("Boca del Drago"))).toBe(true);
     expect(bocas.some(s => s.name.includes("Chiriquí Grande") && s.category === "launch")).toBe(true);
 
-    // Verify deep Panama-wide catalog across every coast, archipelago & lake (325+ verified spots)
+    // Verify full Panama + Costa Rica + Colombia catalog across every coast, archipelago & lake (425+ verified spots)
     const launches = PANAMA_SPOTS.filter(s => s.category === "launch");
     const marinas = PANAMA_SPOTS.filter(s => s.category === "marina");
     const anchorages = PANAMA_SPOTS.filter(s => s.category === "anchorage");
-    expect(PANAMA_SPOTS.length).toBeGreaterThanOrEqual(325);
-    expect(launches.length).toBeGreaterThanOrEqual(68);
-    expect(marinas.length).toBeGreaterThanOrEqual(15);
-    expect(anchorages.length).toBeGreaterThanOrEqual(240);
+    expect(PANAMA_SPOTS.length).toBeGreaterThanOrEqual(425);
+    expect(launches.length).toBeGreaterThanOrEqual(84);
+    expect(marinas.length).toBeGreaterThanOrEqual(28);
+    expect(anchorages.length).toBeGreaterThanOrEqual(310);
+
+    // Costa Rica & Colombia regional coverage + jump regions
+    const costaRica = PANAMA_SPOTS.filter(s => s.region.startsWith("CR "));
+    const colombia = PANAMA_SPOTS.filter(s => s.region.startsWith("CO "));
+    expect(costaRica.length).toBeGreaterThanOrEqual(50);
+    expect(colombia.length).toBeGreaterThanOrEqual(48);
+    expect(PANAMA_REGIONS.length).toBeGreaterThanOrEqual(21);
+    expect(costaRica.some(s => s.name.includes("Marina Papagayo"))).toBe(true);
+    expect(costaRica.some(s => s.name.includes("Marina Pez Vela"))).toBe(true);
+    expect(costaRica.some(s => s.name.includes("Golfito Marina Village"))).toBe(true);
+    expect(costaRica.some(s => s.name.includes("Sierpe River") && s.category === "launch")).toBe(true);
+    expect(costaRica.some(s => s.name.includes("Moín") && s.coast === "Caribbean")).toBe(true);
+    expect(colombia.some(s => s.name.includes("Sapzurro"))).toBe(true);
+    expect(colombia.some(s => s.name.includes("Club Náutico de Veleros"))).toBe(true);
+    expect(colombia.some(s => s.name.includes("Marina Santa Marta"))).toBe(true);
+    expect(colombia.some(s => s.name.includes("Santa Catalina Harbor"))).toBe(true);
+    expect(colombia.some(s => s.name.includes("Ensenada de Utría") && s.coast === "Pacific")).toBe(true);
+
+    // Verify regional coast inference across CR Pacific/Caribbean, Panama Canal/coasts, San Andrés, and CO Caribbean/Pacific
+    expect(inferRegionalCoast(10.64026, -85.65392)).toBe("Pacific"); // CR Papagayo
+    expect(inferRegionalCoast(9.99864, -83.07858)).toBe("Caribbean"); // CR Moín / Limón
+    expect(inferRegionalCoast(9.15, -79.75)).toBe("Canal"); // Panama Canal
+    expect(inferRegionalCoast(8.65869, -77.3628)).toBe("Caribbean"); // CO Sapzurro
+    expect(inferRegionalCoast(8.41141, -76.77727)).toBe("Caribbean"); // CO Necoclí / Urabá
+    expect(inferRegionalCoast(13.38303, -81.378)).toBe("Caribbean"); // CO Providencia
+    expect(inferRegionalCoast(5.99461, -77.34118)).toBe("Pacific"); // CO Utría Chocó
 
     expect(PANAMA_SPOTS.filter(s => s.region === "San Blas").length).toBeGreaterThanOrEqual(78);
     expect(PANAMA_SPOTS.filter(s => s.region === "Bocas del Toro").length).toBeGreaterThanOrEqual(38);

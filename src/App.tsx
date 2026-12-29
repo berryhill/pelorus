@@ -714,13 +714,13 @@ export default function App({ app }: AppProps) {
                   <input
                     type="search"
                     className="spot-search-input"
-                    placeholder="Search Bocas, San Blas, Las Perlas, ramp, Coiba…"
+                    placeholder="Search Panama, Costa Rica, Colombia, ramp, marina…"
                     value={spotQuery}
                     onChange={e => {
                       setSpotQuery(e.target.value);
                       setSpotLimit(40);
                     }}
-                    aria-label="Search Panama launches and anchorages"
+                    aria-label="Search Panama, Costa Rica, and Colombia launches and anchorages"
                   />
                   <select
                     className="spot-region-select"
@@ -729,9 +729,9 @@ export default function App({ app }: AppProps) {
                       setSpotRegion(e.target.value);
                       setSpotLimit(40);
                     }}
-                    aria-label="Filter spots by Panama region"
+                    aria-label="Filter spots by region"
                   >
-                    <option value="all">All Panama Regions ({allSpots.length})</option>
+                    <option value="all">All Regions ({allSpots.length})</option>
                     {spotRegions.map(([reg, count]) => (
                       <option key={reg} value={reg}>
                         {reg} ({count})
@@ -912,7 +912,7 @@ export default function App({ app }: AppProps) {
 
             <section className="panel-section">
               <div className="section-head">
-                <h3>Jump to Panama</h3>
+                <h3>Jump to Panama · CR · CO</h3>
               </div>
               <div className="region-grid">
                 {PANAMA_REGIONS.map(reg => (
