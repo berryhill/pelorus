@@ -760,13 +760,7 @@ export default function ChartViewport(props: ChartViewportProps) {
       return `${parts.join(" · ")} — ${spot.notes}`;
     };
 
-    for (const spot of visibleSpots) {
-      const el = document.createElement("div");
-      const srcClass = spot.source ? ` src-${spot.source}` : "";
-      el.className = `spot-marker cat-${spot.category}${srcClass}`;
-      el.textContent = spot.category === "launch" ? "R" : spot.category === "marina" ? "M" : "⚓";
-      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "benthic" ? " · CORAL ATLAS 5m" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
-
+    const createSpotPopupNode = (spot: PanamaSpot) => {
       const popupNode = document.createElement("div");
       popupNode.className = "chart-popup";
       const badge = document.createElement("span");
@@ -855,10 +849,32 @@ export default function ChartViewport(props: ChartViewportProps) {
         delBtn.onclick = () => propsRef.current.onDeleteCustomSpot(spot.id);
         popupNode.appendChild(delBtn);
       }
+      return popupNode;
+    };
+
+    for (const spot of visibleSpots) {
+      const el = document.createElement("div");
+      const srcClass = spot.source ? ` src-${spot.source}` : "";
+      el.className = `spot-marker cat-${spot.category}${srcClass}`;
+      el.textContent = spot.category === "launch" ? "R" : spot.category === "marina" ? "M" : "⚓";
+      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "benthic" ? " · CORAL ATLAS 5m" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
+
+      const popup = new maplibregl.Popup({ offset: 14, closeButton: true });
+      let hydrated = false;
+      if (typeof (popup as unknown as { on?: (ev: string, fn: () => void) => void }).on === "function") {
+        popup.on("open", () => {
+          if (!hydrated) {
+            hydrated = true;
+            popup.setDOMContent(createSpotPopupNode(spot));
+          }
+        });
+      } else {
+        popup.setDOMContent(createSpotPopupNode(spot));
+      }
 
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([spot.lon, spot.lat])
-        .setPopup(new maplibregl.Popup({ offset: 14, closeButton: true }).setDOMContent(popupNode))
+        .setPopup(popup)
         .addTo(map);
       anchorageMarkersRef.current.push(marker);
     }

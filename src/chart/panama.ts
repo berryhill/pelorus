@@ -4,6 +4,7 @@
  */
 
 import { BOCAS_VERIFIED_SPOTS, SAN_BLAS_EXPANDED_SPOTS } from "./caribbeanAnchorages";
+import { PANAMA_DEEP_SPOTS } from "./panamaDeepSpots";
 import {
   PANAMA_EXPANDED_ANCHORAGES,
   PANAMA_EXPANDED_LAUNCHES,
@@ -732,6 +733,7 @@ export const PANAMA_SPOTS: readonly PanamaSpot[] = Object.freeze([
   ...PANAMA_EXPANDED_LAUNCHES,
   ...PANAMA_EXPANDED_MARINAS,
   ...PANAMA_EXPANDED_ANCHORAGES,
+  ...PANAMA_DEEP_SPOTS,
 ]);
 
 export const STARTER_VOYAGES: readonly StarterVoyageTemplate[] = Object.freeze([
