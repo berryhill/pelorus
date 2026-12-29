@@ -12,7 +12,7 @@ import {
   makeId,
   PELORUS_SAFETY_TRUTH,
 } from "../domain";
-import type { PanamaSpot, SpotCategory } from "./panama";
+import { inferRegionalCoast, type PanamaSpot, type SpotCategory } from "./panama";
 import type { HazardPin, RouteWaypoint, VoyageStateSpec, WaypointKind } from "./source";
 
 function escapeXml(text: string): string {
@@ -404,7 +404,7 @@ export function parseSpotsPackFile(filename: string, content: string): readonly 
   return parsed.waypoints.map(wp => {
     const category: SpotCategory =
       wp.kind === "launch" ? "launch" : wp.kind === "marina" ? "marina" : "anchorage";
-    const coast: PanamaSpot["coast"] = wp.lat >= 9.05 ? "Caribbean" : "Pacific";
+    const coast: PanamaSpot["coast"] = inferRegionalCoast(wp.lat, wp.lon);
     return {
       id: makeId("spot"),
       name: wp.name,

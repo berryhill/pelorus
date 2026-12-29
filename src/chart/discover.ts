@@ -5,7 +5,7 @@
  */
 
 import { haversineDistanceNm } from "../domain";
-import type { LaunchSurface, PanamaSpot, SpotCategory } from "./panama";
+import { inferRegionalCoast, type LaunchSurface, type PanamaSpot, type SpotCategory } from "./panama";
 import type { GeoBounds } from "./weather";
 
 const OVERPASS_ENDPOINTS = [
@@ -130,17 +130,22 @@ function classifyOsmElement(tags: Record<string, string>): {
   return null;
 }
 
-function inferPanamaCoast(lat: number, lon: number): "Pacific" | "Caribbean" | "Canal" {
-  if (lon >= -80.02 && lon <= -79.45 && lat >= 8.95 && lat <= 9.42) return "Canal";
-  if (lat >= 9.05) return "Caribbean";
-  return "Pacific";
-}
-
 function inferPanamaRegionLabel(lat: number, lon: number, fallback: string): string {
   if (lat >= 9.08 && lat <= 9.48 && lon >= -82.5 && lon <= -81.85) return "Bocas del Toro";
-  if (lat >= 8.85 && lat <= 9.66 && lon >= -79.08 && lon <= -77.65) return "San Blas";
+  if (lat >= 8.66 && lat <= 9.66 && lon >= -79.08 && lon <= -77.39) return "San Blas";
   if (lat >= 9.5 && lat <= 9.68 && lon >= -79.72 && lon <= -79.4) return "Portobelo";
   if (lat >= 8.15 && lat <= 8.75 && lon >= -79.2 && lon <= -78.75) return "Las Perlas";
+  if (lat >= 12.2 && lat <= 13.6 && lon >= -82.0 && lon <= -81.0) return "CO San Andrés & Providencia";
+  if (lon < -82.55) {
+    if (inferRegionalCoast(lat, lon) === "Caribbean") return "CR Caribbean";
+    if (lat >= 9.85 && lon <= -84.8) return "CR Guanacaste";
+    if (lat >= 9.25) return "CR Central & Nicoya";
+    return "CR Osa & Golfo Dulce";
+  }
+  if (lon > -77.4 && lat >= 7.8 && lat <= 8.75 && lon <= -76.5) return "CO Capurganá & Urabá";
+  if (lon > -76.5 && lon <= -74.7 && lat >= 9.0 && lat <= 11.2) return "CO Cartagena & Rosario";
+  if (lon > -74.7 && lat >= 10.8 && lat <= 12.7) return "CO Santa Marta & Tayrona";
+  if (lat < 7.3 && lon >= -79.2 && lon <= -76.8) return "CO Pacific (Chocó)";
   return fallback;
 }
 
@@ -171,7 +176,7 @@ export function parseOverpassSpots(
       id: `osm-${el.type}-${el.id}`,
       name: rawName.trim().slice(0, 80),
       region: inferPanamaRegionLabel(lat, lon, "OSM Live"),
-      coast: inferPanamaCoast(lat, lon),
+      coast: inferRegionalCoast(lat, lon),
       category: classified.category,
       source: "osm",
       lat: Number(lat.toFixed(6)),
@@ -272,7 +277,7 @@ export function parseCoralAtlasSandPockets(
       id: `aca-${f.id ? String(f.id).replace(/[^a-zA-Z0-9_-]/g, "") : `pocket-${i}`}`,
       name: `${cls} Pocket (${areaHa} ha)`,
       region: inferPanamaRegionLabel(target.lat, target.lon, "Coral Atlas"),
-      coast: inferPanamaCoast(target.lat, target.lon),
+      coast: inferRegionalCoast(target.lat, target.lon),
       category: "anchorage",
       source: "benthic",
       lat: Number(target.lat.toFixed(6)),

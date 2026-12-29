@@ -10,7 +10,29 @@ import {
   PANAMA_EXPANDED_LAUNCHES,
   PANAMA_EXPANDED_MARINAS,
 } from "./panamaExpandedSpots";
+import { REGIONAL_NEIGHBOR_SPOTS } from "./regionalNeighborSpots";
 import { DEFAULT_CHART_DISPLAY, DEFAULT_VESSEL_PROFILE, type VoyageStateSpec } from "./source";
+
+/**
+ * Infers Pacific, Caribbean, or Panama Canal coast accurately across Panama,
+ * Costa Rica (continental divide runs NW from 9°N/-82.9°W to 11°N/-84.8°W),
+ * and Colombia (Caribbean north of ~7.8°N including Urabá & San Andrés/Providencia,
+ * Pacific Chocó south of ~7.8°N).
+ */
+export function inferRegionalCoast(lat: number, lon: number): "Pacific" | "Caribbean" | "Canal" {
+  if (lon >= -80.02 && lon <= -79.45 && lat >= 8.95 && lat <= 9.42) return "Canal";
+  if (lon < -82.55) {
+    const divideLon = -82.9 - (lat - 9.0) * 0.95;
+    return lon >= divideLon ? "Caribbean" : "Pacific";
+  }
+  if (lon > -77.45) {
+    return lat >= 7.8 ? "Caribbean" : "Pacific";
+  }
+  if (lon >= -78.15) {
+    return lat >= 8.55 ? "Caribbean" : "Pacific";
+  }
+  return lat >= 9.05 ? "Caribbean" : "Pacific";
+}
 
 export interface PanamaRegion {
   readonly id: string;
@@ -157,6 +179,78 @@ export const PANAMA_REGIONS: readonly PanamaRegion[] = Object.freeze([
     center: [-78.16, 7.98],
     zoom: 8.8,
     note: "Bahía Piñas / Tropic Star, Jaqué, Garachiné, La Palma, Puerto Quimba & Lake Bayano",
+  },
+  {
+    id: "cr-guanacaste",
+    name: "CR Guanacaste",
+    coast: "Pacific",
+    center: [-85.68, 10.52],
+    zoom: 8.8,
+    note: "Costa Rica North Pacific: Salinas, Santa Elena, Papagayo, Playas del Coco, Flamingo, Tamarindo, Sámara & Arenal",
+  },
+  {
+    id: "cr-central-nicoya",
+    name: "CR Central & Nicoya",
+    coast: "Pacific",
+    center: [-84.62, 9.68],
+    zoom: 9.0,
+    note: "Costa Rica Central Pacific: Tambor, Isla Tortuga, Puntarenas, Los Sueños, Herradura, Marina Pez Vela & Manuel Antonio",
+  },
+  {
+    id: "cr-osa-golfito",
+    name: "CR Osa & Golfo Dulce",
+    coast: "Pacific",
+    center: [-83.42, 8.66],
+    zoom: 9.0,
+    note: "Costa Rica South Pacific: Uvita, Sierpe, Drake Bay, Isla del Caño, Puerto Jiménez, Golfito, Zancudo & Pavones",
+  },
+  {
+    id: "cr-caribbean",
+    name: "CR Caribbean",
+    coast: "Caribbean",
+    center: [-83.25, 10.18],
+    zoom: 8.5,
+    note: "Costa Rica Caribbean: Manzanillo, Puerto Viejo, Cahuita, Limón/Moín, Tortuguero & Barra del Colorado",
+  },
+  {
+    id: "co-uraba",
+    name: "CO Capurganá & Urabá",
+    coast: "Caribbean",
+    center: [-77.15, 8.52],
+    zoom: 9.5,
+    note: "Colombia NW Caribbean border: Sapzurro, Capurganá, Pinololo, Acandí, Triganá & Necoclí",
+  },
+  {
+    id: "co-cartagena",
+    name: "CO Cartagena & Rosario",
+    coast: "Caribbean",
+    center: [-75.65, 10.05],
+    zoom: 8.8,
+    note: "Cartagena marinas, Tierra Bomba, Barú, Cholón, Islas del Rosario, San Bernardo (Múcura/Tintipán), Tolú & Isla Fuerte",
+  },
+  {
+    id: "co-santa-marta",
+    name: "CO Santa Marta & Tayrona",
+    coast: "Caribbean",
+    center: [-73.72, 11.45],
+    zoom: 8.0,
+    note: "Marina Santa Marta, Taganga, Tayrona fjords (Concha, Chengue, Gayraca, Neguanje, Cinto) & La Guajira",
+  },
+  {
+    id: "co-san-andres",
+    name: "CO San Andrés & Providencia",
+    coast: "Caribbean",
+    center: [-81.55, 12.96],
+    zoom: 8.4,
+    note: "Offshore Caribbean archipelago: Providencia (Santa Catalina, Old Town, SW Bay) & San Andrés (Portofino, Cotton Cay)",
+  },
+  {
+    id: "co-pacific",
+    name: "CO Pacific (Chocó)",
+    coast: "Pacific",
+    center: [-77.65, 5.15],
+    zoom: 6.8,
+    note: "Colombia Pacific: Humboldt, Bahía Solano, Utría Whale Fjord, Nuquí, Bahía Málaga, Isla Gorgona & Tumaco",
   },
 ]);
 
@@ -734,6 +828,7 @@ export const PANAMA_SPOTS: readonly PanamaSpot[] = Object.freeze([
   ...PANAMA_EXPANDED_MARINAS,
   ...PANAMA_EXPANDED_ANCHORAGES,
   ...PANAMA_DEEP_SPOTS,
+  ...REGIONAL_NEIGHBOR_SPOTS,
 ]);
 
 export const STARTER_VOYAGES: readonly StarterVoyageTemplate[] = Object.freeze([

@@ -99,10 +99,10 @@ export function midpointLatLon(a: LatLon, b: LatLon): LatLon {
  * falling back smoothly to a dipole approximation elsewhere.
  */
 export function estimateMagneticDeclinationDeg(lat: number, lon: number): number {
-  // Panama regional linear plane fit against WMM2025 (lat 6..11, lon -84..-77):
-  // Bocas (9.34, -82.24) ≈ -3.6°, Azuero (7.43, -80.20) ≈ -4.8°,
-  // Canal (9.15, -79.75) ≈ -5.2°, San Blas (9.58, -78.73) ≈ -5.9°.
-  if (lat >= 4 && lat <= 14 && lon >= -86 && lon <= -74) {
+  // Regional WMM2025 linear plane fit covering Costa Rica, Panama & Colombia (lat 1..15, lon -87..-70):
+  // Papagayo (10.6, -85.7) ≈ -1.7°, Bocas (9.34, -82.24) ≈ -3.6°, Azuero (7.43, -80.20) ≈ -4.8°,
+  // Canal (9.15, -79.75) ≈ -5.2°, San Blas (9.58, -78.73) ≈ -5.9°, Cartagena (10.4, -75.5) ≈ -8.0°.
+  if (lat >= 1 && lat <= 15 && lon >= -87 && lon <= -70) {
     const dec = -5.15 - 0.62 * (lon - -79.75) - 0.14 * (lat - 9.0);
     return Number(dec.toFixed(1));
   }

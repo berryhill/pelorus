@@ -63,15 +63,18 @@ describe("Pelorus workbench UI", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Custody/i }));
     expect(screen.getByText(/Canonical Source/i)).toBeInTheDocument();
 
-    // Switch to Launches & Spots directory and filter to boat ramps & Bocas anchorages
+    // Switch to Launches & Spots directory and filter to boat ramps, Bocas, Costa Rica & Colombia
     fireEvent.click(screen.getByRole("tab", { name: /Launches & Spots/i }));
     fireEvent.click(screen.getByRole("button", { name: "Ramps" }));
     expect(screen.getByText("Puerto Mutis Ramp (Montijo)")).toBeInTheDocument();
     expect(screen.getByText("Muelle Público de Gamboa (Gatun Lake)")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Filter spots by Panama region"), { target: { value: "Bocas del Toro" } });
+    fireEvent.change(screen.getByLabelText("Filter spots by region"), { target: { value: "Bocas del Toro" } });
     fireEvent.click(screen.getByRole("button", { name: "Anchors" }));
     expect(screen.getByText("Red Frog Marina / Bahía Honda")).toBeInTheDocument();
     expect(screen.getByText("Cayo Zapatilla No. 1 (West Sand Lee)")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filter spots by region"), { target: { value: "CO Cartagena & Rosario" } });
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Cartagena — Club Náutico de Veleros")).toBeInTheDocument();
 
     // Toggle Allen Coral Atlas 5m Reef/Sand overlay chip and verify benthic legend renders
     expect(screen.queryByTestId("benthic-legend")).not.toBeInTheDocument();
@@ -81,8 +84,8 @@ describe("Pelorus workbench UI", () => {
     // Switch back to Voyages & Layers and toggle Focus mode
     fireEvent.click(screen.getByRole("tab", { name: /Voyages & Layers/i }));
     fireEvent.click(screen.getByRole("button", { name: "Focus" }));
-    expect(screen.queryByText("Jump to Panama")).not.toBeInTheDocument();
+    expect(screen.queryByText("Jump to Panama · CR · CO")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Exit Focus" }));
-    expect(screen.getByText("Jump to Panama")).toBeInTheDocument();
+    expect(screen.getByText("Jump to Panama · CR · CO")).toBeInTheDocument();
   });
 });
