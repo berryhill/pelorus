@@ -1,19 +1,21 @@
-/* ==================== PELORUS — PITON V2 INSPIRED DARK MARINE WORKBENCH ==================== */
+/* ==================== PELORUS — DARK MARINE GREEN NAUTICAL WORKBENCH ==================== */
 :root {
   color-scheme: dark;
-  --bg-canvas: #060b11;
-  --bg-shell: #0b121b;
-  --bg-panel: #0f1823;
-  --bg-elev: #152130;
-  --bg-hover: #1b2a3c;
-  --bg-input: #080f17;
-  --line: rgba(148, 179, 209, 0.16);
-  --line-strong: rgba(148, 179, 209, 0.30);
-  --text: #eef5fc;
-  --text-muted: #93a9bf;
-  --text-dim: #62788f;
-  --orange: #f47a35;
-  --orange-soft: rgba(244, 122, 53, 0.16);
+  --bg-canvas: #050b0e;
+  --bg-shell: #091318;
+  --bg-panel: #0d191f;
+  --bg-elev: #13252d;
+  --bg-hover: #19313b;
+  --bg-input: #071014;
+  --line: rgba(132, 198, 186, 0.16);
+  --line-strong: rgba(132, 198, 186, 0.30);
+  --text: #edf7f5;
+  --text-muted: #8eb0aa;
+  --text-dim: #5d7e79;
+  --marine: #14d89b;
+  --marine-soft: rgba(20, 216, 155, 0.15);
+  --brass: #f59e0b;
+  --brass-soft: rgba(245, 158, 11, 0.16);
   --cyan: #59d8ff;
   --cyan-soft: rgba(89, 216, 255, 0.14);
   --emerald: #34d399;
@@ -132,11 +134,11 @@ textarea:focus {
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  background: linear-gradient(135deg, #f47a35 0%, #fb923c 100%);
-  box-shadow: 0 0 14px rgba(244, 122, 53, 0.45);
+  background: linear-gradient(135deg, #0ca678 0%, #2ee6b0 100%);
+  box-shadow: 0 0 14px rgba(20, 216, 155, 0.45);
   display: grid;
   place-items: center;
-  color: #070c12;
+  color: #04120e;
   font-weight: 900;
   font-size: 11px;
 }
@@ -193,9 +195,9 @@ textarea:focus {
 .tb-btn.primary,
 .primary-btn,
 .compact-btn.primary {
-  background: var(--orange);
-  border-color: var(--orange);
-  color: #070d14;
+  background: var(--marine);
+  border-color: var(--marine);
+  color: #04120e;
   font-weight: 750;
 }
 
@@ -203,8 +205,8 @@ textarea:focus {
 .primary-btn:hover:not(:disabled),
 .compact-btn.primary:hover:not(:disabled) {
   filter: brightness(1.08);
-  background: var(--orange);
-  border-color: var(--orange);
+  background: var(--marine);
+  border-color: var(--marine);
 }
 
 .tb-btn.active {
@@ -363,8 +365,8 @@ textarea:focus {
 }
 
 .voyage-item.active {
-  border-color: var(--orange);
-  background: var(--orange-soft);
+  border-color: var(--marine);
+  background: var(--marine-soft);
 }
 
 .voyage-select-btn {
@@ -522,7 +524,7 @@ textarea:focus {
 }
 
 .check-row input[type="checkbox"] {
-  accent-color: var(--orange);
+  accent-color: var(--marine);
   padding: 0;
 }
 
@@ -626,9 +628,9 @@ textarea:focus {
 }
 
 .floating-tool-pill button.active {
-  background: var(--orange);
-  border-color: var(--orange);
-  color: #070d14;
+  background: var(--marine);
+  border-color: var(--marine);
+  color: #04120e;
   font-weight: 750;
 }
 
@@ -697,12 +699,12 @@ textarea:focus {
   position: absolute;
   inset: 14px;
   z-index: 35;
-  border: 2px dashed var(--orange);
+  border: 2px dashed var(--marine);
   border-radius: 12px;
-  background: rgba(6, 11, 17, 0.82);
+  background: rgba(5, 11, 14, 0.84);
   display: grid;
   place-items: center;
-  color: var(--orange);
+  color: var(--marine);
   font-size: 15px;
   font-weight: 700;
   pointer-events: none;
@@ -745,7 +747,7 @@ textarea:focus {
 }
 
 .wp-marker.end {
-  background: var(--orange);
+  background: var(--brass);
 }
 
 .wp-marker.selected {
@@ -822,20 +824,20 @@ textarea:focus {
 }
 
 .spot-marker.cat-launch {
-  border: 2px solid var(--orange);
-  background: rgba(244, 122, 53, 0.22);
-  color: #ffb07c;
+  border: 2px solid var(--brass);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
   border-radius: 6px;
 }
 
 .spot-marker.cat-anchorage {
-  border: 1.5px solid var(--emerald);
-  color: var(--emerald);
+  border: 1.5px solid var(--marine);
+  color: var(--marine);
 }
 
 .spot-marker.cat-marina {
-  border: 1.5px solid var(--amber);
-  color: var(--amber);
+  border: 1.5px solid var(--cyan);
+  color: var(--cyan);
 }
 
 .spot-cat-badge {
@@ -848,18 +850,18 @@ textarea:focus {
 }
 
 .spot-cat-badge.cat-launch {
-  background: var(--orange-soft);
-  color: var(--orange);
+  background: var(--brass-soft);
+  color: var(--brass);
 }
 
 .spot-cat-badge.cat-anchorage {
-  background: var(--emerald-soft);
-  color: var(--emerald);
+  background: var(--marine-soft);
+  color: var(--marine);
 }
 
 .spot-cat-badge.cat-marina {
-  background: var(--amber-soft);
-  color: var(--amber);
+  background: var(--cyan-soft);
+  color: var(--cyan);
 }
 
 .popup-detail {
@@ -915,9 +917,9 @@ textarea:focus {
 }
 
 .spot-filter-bar button.active {
-  border-color: var(--orange);
-  background: var(--orange-soft);
-  color: var(--orange);
+  border-color: var(--marine);
+  background: var(--marine-soft);
+  color: var(--marine);
   font-weight: 700;
 }
 
@@ -1017,9 +1019,9 @@ textarea:focus {
 
 .popup-btn {
   margin-top: 4px;
-  background: var(--orange);
-  border-color: var(--orange);
-  color: #060b11;
+  background: var(--marine);
+  border-color: var(--marine);
+  color: #04120e;
   font-weight: 700;
   font-size: 11px;
 }
@@ -1077,7 +1079,7 @@ textarea:focus {
 
 .rail-tabs button.active {
   color: var(--text);
-  border-bottom-color: var(--orange);
+  border-bottom-color: var(--marine);
   font-weight: 700;
 }
 
@@ -1152,7 +1154,7 @@ textarea:focus {
 }
 
 .wp-num.end {
-  background: var(--orange);
+  background: var(--brass);
 }
 
 .wp-main {
@@ -1323,7 +1325,7 @@ textarea:focus {
 .marine-scrubber input[type="range"] {
   width: 120px;
   padding: 0;
-  accent-color: var(--orange);
+  accent-color: var(--marine);
 }
 
 .hud-err {
@@ -1592,8 +1594,8 @@ textarea:focus {
 }
 
 .ai-msg.role-user {
-  border-color: rgba(244, 122, 53, 0.35);
-  background: rgba(244, 122, 53, 0.08);
+  border-color: rgba(20, 216, 155, 0.35);
+  background: rgba(20, 216, 155, 0.08);
 }
 
 .ai-msg.role-assistant {
@@ -1614,7 +1616,7 @@ textarea:focus {
 }
 
 .ai-msg.role-user .ai-msg-meta span {
-  color: var(--orange);
+  color: var(--marine);
 }
 
 .ai-msg-body {
@@ -1757,9 +1759,9 @@ textarea:focus {
 
 /* ==================== LIVE OSM DISCOVERY & USER-SAVED SPOTS ==================== */
 .floating-tool-pill button.active.spot {
-  background: var(--emerald);
-  border-color: var(--emerald);
-  color: #060b11;
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #04120e;
 }
 
 .floating-tool-pill button.scan-area-btn {
@@ -1934,8 +1936,8 @@ textarea:focus {
 }
 
 .rev-item.active {
-  border-color: var(--orange);
-  background: var(--orange-soft);
+  border-color: var(--marine);
+  background: var(--marine-soft);
 }
 
 .rev-item-top {
@@ -1952,8 +1954,8 @@ textarea:focus {
 
 .current-pill {
   font: 700 9px var(--mono);
-  background: var(--orange);
-  color: #060b11;
+  background: var(--marine);
+  color: #04120e;
   padding: 1px 5px;
   border-radius: 3px;
 }

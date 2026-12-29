@@ -54,7 +54,7 @@ function TideSparkline({ sample }: { readonly sample: PointMarineWeather }) {
       <svg viewBox={`0 0 ${w} ${h}`} className="tide-svg" aria-label="36 hour sea level tide curve">
         <line x1="0" y1={h / 2} x2={w} y2={h / 2} stroke="rgba(148,179,209,0.18)" strokeDasharray="3 3" />
         <polyline fill="none" stroke="#59d8ff" strokeWidth="2" points={polyline} />
-        <circle cx="0" cy={firstY} r="3.5" fill="#f47a35" />
+        <circle cx="0" cy={firstY} r="3.5" fill="#14d89b" />
       </svg>
       <div className="tide-axis">
         <span>Now</span>
