@@ -245,6 +245,7 @@ export default function ChartViewport(props: ChartViewportProps) {
   const previewMarkersRef = useRef<maplibregl.Marker[]>([]);
   const gpsMarkerRef = useRef<maplibregl.Marker | null>(null);
   const marineAbortRef = useRef<AbortController | null>(null);
+  const userMovedCameraRef = useRef(false);
 
   const [cursorCoord, setCursorCoord] = useState<LatLon | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(PANAMA_DEFAULT_VIEW.zoom);
@@ -340,7 +341,7 @@ export default function ChartViewport(props: ChartViewportProps) {
         });
       }
       const wps = propsRef.current.waypoints;
-      if (wps.length >= 2) {
+      if (!userMovedCameraRef.current && wps.length >= 2) {
         const bounds = new maplibregl.LngLatBounds();
         wps.forEach(w => bounds.extend([w.lon, w.lat]));
         map.fitBounds(bounds, { padding: 80, maxZoom: 12.5, duration: 0 });
@@ -912,6 +913,7 @@ export default function ChartViewport(props: ChartViewportProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !props.flyTo) return;
+    userMovedCameraRef.current = true;
     map.flyTo({ center: [props.flyTo.center[0], props.flyTo.center[1]], zoom: props.flyTo.zoom, duration: 600 });
     if (anyMarineOverlay) {
       const timer = setTimeout(() => void sampleMarineViewport(), 720);
