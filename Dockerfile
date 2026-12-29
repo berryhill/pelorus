@@ -28,7 +28,7 @@ ENV PELORUS_DIST_DIR=/app/dist
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 
-USER node
+USER 1000:1000
 
 EXPOSE 8080
 
