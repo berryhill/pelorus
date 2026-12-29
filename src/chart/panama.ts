@@ -139,7 +139,23 @@ export const PANAMA_REGIONS: readonly PanamaRegion[] = Object.freeze([
     coast: "Caribbean",
     center: [-82.22, 9.29],
     zoom: 10.9,
-    note: "25+ verified anchorages across Carenero, Bastimentos, Red Frog, Solarte, Dolphin Bay, Crawl Cay, Zapatillas & Bluefield",
+    note: "26+ verified anchorages, marinas & ramps across Carenero, Bastimentos, Red Frog, Solarte, Dolphin Bay, Zapatillas & Bluefield",
+  },
+  {
+    id: "escudo",
+    name: "Escudo & Costa Abajo",
+    coast: "Caribbean",
+    center: [-81.30, 9.12],
+    zoom: 9.2,
+    note: "Isla Escudo de Veraguas, Kusapín, Tobobé, Calovébora, Miguel de la Borda & Fort San Lorenzo",
+  },
+  {
+    id: "darien",
+    name: "Darién & Piñas Bay",
+    coast: "Pacific",
+    center: [-78.16, 7.98],
+    zoom: 8.8,
+    note: "Bahía Piñas / Tropic Star, Jaqué, Garachiné, La Palma, Puerto Quimba & Lake Bayano",
   },
 ]);
 
