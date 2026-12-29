@@ -46,6 +46,9 @@ export interface ChartDisplaySettings {
   readonly showLaunches: boolean; // Built-in Panama boat ramps & beach launches
   readonly showAnchorages: boolean; // Built-in Panama anchorages & marinas
   readonly showLegLabels: boolean; // On-map NM & °M callouts
+  readonly showWindOverlay: boolean; // Live Open-Meteo wind vectors on chart
+  readonly showCurrentOverlay: boolean; // Live Copernicus/Open-Meteo ocean current vectors
+  readonly showSwellOverlay: boolean; // Live primary swell height/period/direction vectors
   readonly bearingMode: "magnetic" | "true";
 }
 
@@ -72,6 +75,9 @@ export const DEFAULT_CHART_DISPLAY: ChartDisplaySettings = Object.freeze({
   showLaunches: true,
   showAnchorages: true,
   showLegLabels: true,
+  showWindOverlay: true,
+  showCurrentOverlay: true,
+  showSwellOverlay: true,
   bearingMode: "magnetic",
 });
 
@@ -155,6 +161,9 @@ export function validateVoyageStateSpec(input: unknown): VoyageStateSpec {
     showLaunches: typeof dRaw.showLaunches === "boolean" ? dRaw.showLaunches : DEFAULT_CHART_DISPLAY.showLaunches,
     showAnchorages: typeof dRaw.showAnchorages === "boolean" ? dRaw.showAnchorages : DEFAULT_CHART_DISPLAY.showAnchorages,
     showLegLabels: typeof dRaw.showLegLabels === "boolean" ? dRaw.showLegLabels : DEFAULT_CHART_DISPLAY.showLegLabels,
+    showWindOverlay: typeof dRaw.showWindOverlay === "boolean" ? dRaw.showWindOverlay : DEFAULT_CHART_DISPLAY.showWindOverlay,
+    showCurrentOverlay: typeof dRaw.showCurrentOverlay === "boolean" ? dRaw.showCurrentOverlay : DEFAULT_CHART_DISPLAY.showCurrentOverlay,
+    showSwellOverlay: typeof dRaw.showSwellOverlay === "boolean" ? dRaw.showSwellOverlay : DEFAULT_CHART_DISPLAY.showSwellOverlay,
     bearingMode: dRaw.bearingMode === "true" ? "true" : "magnetic",
   };
 

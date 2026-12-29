@@ -32,6 +32,9 @@ vi.mock("maplibre-gl", () => {
     getZoom() { return 8; }
     getLayer() { return null; }
     getSource() { return null; }
+    getBounds() {
+      return { getWest: () => -81, getSouth: () => 7, getEast: () => -79, getNorth: () => 9 };
+    }
   }
   return {
     default: {

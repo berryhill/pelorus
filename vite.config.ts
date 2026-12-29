@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { createPelorusAiMiddleware } from "./server/aiMiddleware";
 
 const CONFIG_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -22,8 +23,21 @@ function resolveBuildSha(): string {
   return "dev";
 }
 
+function pelorusAiPlugin() {
+  const middleware = createPelorusAiMiddleware();
+  return {
+    name: "pelorus-ai-relay",
+    configureServer(server: { middlewares: { use: (fn: typeof middleware) => void } }) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server: { middlewares: { use: (fn: typeof middleware) => void } }) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pelorusAiPlugin()],
   define: {
     __PELORUS_BUILD_SHA__: JSON.stringify(resolveBuildSha()),
   },

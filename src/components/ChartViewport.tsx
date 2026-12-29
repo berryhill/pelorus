@@ -1,17 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { ProposeRouteAction } from "../ai/protocol";
 import { PANAMA_DEFAULT_VIEW, PANAMA_SPOTS, type PanamaSpot } from "../chart/panama";
 import type { ChartDisplaySettings, HazardPin, RouteWaypoint } from "../chart/source";
 import { ensurePelorusTileProtocol, TILE_SOURCES } from "../chart/tileCache";
 import {
+  fetchViewportMarineGrid,
+  formatCompassCardinal,
+  type MarineConditionsSnapshot,
+  type MarineGridResult,
+} from "../chart/weather";
+import {
   computeRouteSummary,
+  estimateMagneticDeclinationDeg,
+  FEET_PER_METER,
   formatBearing,
   formatCoordDdm,
   haversineDistanceNm,
   initialBearingDeg,
   midpointLatLon,
-  estimateMagneticDeclinationDeg,
   trueToMagneticDeg,
   type LatLon,
 } from "../domain";
@@ -34,7 +42,11 @@ export interface ChartViewportProps {
   readonly selectedWaypointId: string | null;
   readonly flyTo: FlyToRequest | null;
   readonly fitTrigger: number;
+  readonly previewProposal: ProposeRouteAction | null;
+  readonly onCommitPreviewProposal: () => void;
+  readonly onDismissPreviewProposal: () => void;
   readonly onToolChange: (tool: ChartToolMode) => void;
+  readonly onToggleDisplay: (patch: Partial<ChartDisplaySettings>, label: string) => void;
   readonly onAddWaypoint: (lat: number, lon: number, name?: string, kind?: RouteWaypoint["kind"], notes?: string) => void;
   readonly onSetStartWaypoint: (lat: number, lon: number, name: string, kind: RouteWaypoint["kind"], notes?: string) => void;
   readonly onMoveWaypoint: (id: string, lat: number, lon: number) => void;
@@ -93,6 +105,10 @@ function buildInitialStyle(display: ChartDisplaySettings): maplibregl.StyleSpeci
         data: { type: "FeatureCollection", features: [] },
       },
       "measure-line": {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      },
+      "ai-preview-line": {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       },
@@ -155,8 +171,59 @@ function buildInitialStyle(display: ChartDisplaySettings): maplibregl.StyleSpeci
         layout: { "line-cap": "round" },
         paint: { "line-color": "#fbbf24", "line-width": 2.5, "line-dasharray": [4, 3] },
       },
+      {
+        id: "ai-preview-casing",
+        type: "line",
+        source: "ai-preview-line",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#060b11", "line-width": 7, "line-opacity": 0.85 },
+      },
+      {
+        id: "ai-preview-stroke",
+        type: "line",
+        source: "ai-preview-line",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#fbbf24", "line-width": 3.5, "line-dasharray": [3, 2] },
+      },
     ],
   };
+}
+
+function windColor(knots: number | null): string {
+  if (knots === null) return "#93a9bf";
+  if (knots >= 24) return "#f87171";
+  if (knots >= 17) return "#fbbf24";
+  if (knots >= 11) return "#59d8ff";
+  return "#34d399";
+}
+
+function swellColor(meters: number | null): string {
+  if (meters === null) return "#60a5fa";
+  if (meters >= 2.2) return "#f87171";
+  if (meters >= 1.3) return "#fbbf24";
+  return "#38bdf8";
+}
+
+function formatHourBadge(timeIso: string | undefined, offsetHr: number): string {
+  if (!timeIso) return offsetHr === 0 ? "NOW" : `+${offsetHr}h`;
+  const d = new Date(timeIso);
+  if (Number.isNaN(d.getTime())) return offsetHr === 0 ? "NOW" : `+${offsetHr}h`;
+  const day = d.toLocaleDateString("en-US", { weekday: "short" });
+  const hh = String(d.getHours()).padStart(2, "0");
+  return offsetHr === 0 ? `NOW · ${day} ${hh}:00` : `+${offsetHr}h · ${day} ${hh}:00`;
+}
+
+function createVectorArrowSvg(rotationDeg: number, color: string, kind: "wind" | "current" | "swell"): string {
+  if (kind === "current") {
+    // Double chevron flowing in current SET direction (towards)
+    return `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${rotationDeg}deg);display:block"><path d="M12 2 L17 9 L14 9 L14 14 L17 14 L12 21 L7 14 L10 14 L10 9 L7 9 Z" fill="none"/><path d="M12 3 L18 11 L14.8 11 L12 7.2 L9.2 11 L6 11 Z M12 10 L18 18 L14.8 18 L12 14.2 L9.2 18 L6 18 Z" fill="${color}" stroke="#060b11" stroke-width="0.9"/></svg>`;
+  }
+  if (kind === "swell") {
+    // Broad swell wave arrow propagating in swell travel direction
+    return `<svg width="19" height="19" viewBox="0 0 24 24" style="transform:rotate(${rotationDeg}deg);display:block"><path d="M12 3 L19 13 L14.5 13 L14.5 20 L9.5 20 L9.5 13 L5 13 Z" fill="${color}" fill-opacity="0.9" stroke="#060b11" stroke-width="1.2"/></svg>`;
+  }
+  // Wind dart arrow pointing downwind
+  return `<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${rotationDeg}deg);display:block"><path d="M12 2 L18 20 L12 15.5 L6 20 Z" fill="${color}" stroke="#060b11" stroke-width="1.2"/></svg>`;
 }
 
 export default function ChartViewport(props: ChartViewportProps) {
@@ -167,8 +234,10 @@ export default function ChartViewport(props: ChartViewportProps) {
   const labelMarkersRef = useRef<maplibregl.Marker[]>([]);
   const hazardMarkersRef = useRef<maplibregl.Marker[]>([]);
   const anchorageMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const marineMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const previewMarkersRef = useRef<maplibregl.Marker[]>([]);
   const gpsMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const mapReadyRef = useRef(false);
+  const marineAbortRef = useRef<AbortController | null>(null);
 
   const [cursorCoord, setCursorCoord] = useState<LatLon | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(PANAMA_DEFAULT_VIEW.zoom);
@@ -176,15 +245,52 @@ export default function ChartViewport(props: ChartViewportProps) {
   const [measurePts, setMeasurePts] = useState<readonly LatLon[]>([]);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
 
-  // Keep latest callbacks in refs so map event handlers never re-create the WebGL map
+  // Live Open-Meteo Wind + Ocean Current + Swell grid state
+  const [marineGrid, setMarineGrid] = useState<MarineGridResult | null>(null);
+  const [marineLoading, setMarineLoading] = useState(false);
+  const [marineError, setMarineError] = useState<string | null>(null);
+  const [forecastHour, setForecastHour] = useState(0);
+
   const propsRef = useRef(props);
   propsRef.current = props;
+
+  const anyMarineOverlay =
+    props.display.showWindOverlay || props.display.showCurrentOverlay || props.display.showSwellOverlay;
 
   const routeSummary = useMemo(
     () => computeRouteSummary(props.waypoints, props.cruiseKnots, props.fuelLph),
     [props.waypoints, props.cruiseKnots, props.fuelLph],
   );
+
+  const sampleMarineViewport = useCallback(async () => {
+    const map = mapRef.current;
+    if (!map) return;
+    marineAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    marineAbortRef.current = ctrl;
+    setMarineLoading(true);
+    setMarineError(null);
+    try {
+      const b = map.getBounds();
+      const res = await fetchViewportMarineGrid(
+        { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() },
+        5,
+        4,
+        ctrl.signal,
+      );
+      if (!ctrl.signal.aborted) {
+        setMarineGrid(res);
+      }
+    } catch (err) {
+      if (!ctrl.signal.aborted) {
+        setMarineError(err instanceof Error ? err.message : "Failed loading live marine data");
+      }
+    } finally {
+      if (!ctrl.signal.aborted) setMarineLoading(false);
+    }
+  }, []);
 
   // Initialize MapLibre WebGL viewport once
   useEffect(() => {
@@ -214,8 +320,6 @@ export default function ChartViewport(props: ChartViewportProps) {
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
     map.on("load", () => {
-      mapReadyRef.current = true;
-      // Sync initial route geometry once style is loaded
       const src = map.getSource("route-line") as maplibregl.GeoJSONSource | undefined;
       if (src) {
         const wps = propsRef.current.waypoints;
@@ -227,13 +331,13 @@ export default function ChartViewport(props: ChartViewportProps) {
               : [],
         });
       }
-      // Fit to initial starter route cleanly on first load
       const wps = propsRef.current.waypoints;
       if (wps.length >= 2) {
         const bounds = new maplibregl.LngLatBounds();
         wps.forEach(w => bounds.extend([w.lon, w.lat]));
         map.fitBounds(bounds, { padding: 80, maxZoom: 12.5, duration: 0 });
       }
+      setMapLoaded(true);
     });
 
     map.on("mousemove", ev => {
@@ -258,11 +362,20 @@ export default function ChartViewport(props: ChartViewportProps) {
     });
 
     return () => {
-      mapReadyRef.current = false;
+      marineAbortRef.current?.abort();
       map.remove();
       mapRef.current = null;
+      setMapLoaded(false);
     };
   }, []);
+
+  // Auto-sample live Wind/Current/Swell grid when map loads or overlays turn on
+  useEffect(() => {
+    if (!mapLoaded || !anyMarineOverlay) return;
+    if (!marineGrid) {
+      void sampleMarineViewport();
+    }
+  }, [mapLoaded, anyMarineOverlay, marineGrid, sampleMarineViewport]);
 
   // Update cursor style based on active tool
   useEffect(() => {
@@ -305,6 +418,130 @@ export default function ChartViewport(props: ChartViewportProps) {
     }
   }, [props.display]);
 
+  // Render live on-chart Wind, Ocean Current & Swell vector overlays
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    marineMarkersRef.current.forEach(m => m.remove());
+    marineMarkersRef.current = [];
+    if (!marineGrid || !anyMarineOverlay) return;
+
+    const showWind = props.display.showWindOverlay;
+    const showCurrent = props.display.showCurrentOverlay;
+    const showSwell = props.display.showSwellOverlay;
+
+    for (const node of marineGrid.nodes) {
+      const snap: MarineConditionsSnapshot =
+        forecastHour === 0 ? node.current : (node.hourly[forecastHour] ?? node.current);
+
+      const el = document.createElement("div");
+      el.className = "marine-vector-node";
+      el.title = "Click for live Wind, Ocean Current, Swell & Tide";
+
+      const parts: string[] = [];
+      if (showWind && snap.windKnots !== null && snap.windFromDeg !== null) {
+        // Meteorological FROM -> arrow points DOWNWIND (+180°)
+        const rot = (snap.windFromDeg + 180) % 360;
+        const col = windColor(snap.windKnots);
+        parts.push(
+          `<div class="mv-chip mv-wind" style="--mv-color:${col}">${createVectorArrowSvg(rot, col, "wind")}<span>${Math.round(snap.windKnots)}k</span></div>`,
+        );
+      }
+      if (showCurrent && snap.currentKnots !== null && snap.currentToDeg !== null) {
+        // Oceanographic TOWARDS (SET) -> arrow points directly in currentToDeg
+        const col = "#d946ef";
+        parts.push(
+          `<div class="mv-chip mv-current" style="--mv-color:${col}">${createVectorArrowSvg(snap.currentToDeg, col, "current")}<span>${snap.currentKnots.toFixed(1)}k</span></div>`,
+        );
+      }
+      if (showSwell && (snap.swellHeightM ?? snap.waveHeightM) !== null) {
+        const h = snap.swellHeightM ?? snap.waveHeightM ?? 0;
+        const p = snap.swellPeriodS ?? snap.wavePeriodS;
+        const fromDeg = snap.swellFromDeg ?? snap.waveFromDeg ?? 0;
+        // Swell arrives FROM -> wave travel direction (+180°)
+        const rot = (fromDeg + 180) % 360;
+        const col = swellColor(h);
+        parts.push(
+          `<div class="mv-chip mv-swell" style="--mv-color:${col}">${createVectorArrowSvg(rot, col, "swell")}<span>${h.toFixed(1)}m${p !== null ? `·${Math.round(p)}s` : ""}</span></div>`,
+        );
+      }
+
+      if (parts.length === 0) continue;
+      el.innerHTML = parts.join("");
+
+      const popupNode = document.createElement("div");
+      popupNode.className = "chart-popup marine-popup";
+      const header = document.createElement("strong");
+      header.textContent = `Live Marine · ${formatHourBadge(snap.timeIso, forecastHour)}`;
+      const coord = document.createElement("div");
+      coord.className = "popup-meta";
+      coord.textContent = formatCoordDdm({ lat: node.lat, lon: node.lon });
+
+      const rows = document.createElement("div");
+      rows.className = "marine-popup-rows";
+      const addRow = (label: string, value: string, accentClass = "") => {
+        const r = document.createElement("div");
+        r.className = `mp-row ${accentClass}`;
+        const l = document.createElement("span");
+        l.textContent = label;
+        const v = document.createElement("b");
+        v.textContent = value;
+        r.append(l, v);
+        rows.appendChild(r);
+      };
+
+      addRow(
+        "Wind",
+        snap.windKnots !== null
+          ? `${snap.windKnots.toFixed(1)} kn${snap.windGustKnots !== null ? ` (G${snap.windGustKnots.toFixed(0)})` : ""} from ${formatCompassCardinal(snap.windFromDeg)} ${snap.windFromDeg !== null ? formatBearing(snap.windFromDeg) : ""}`
+          : "—",
+        "mp-wind",
+      );
+      addRow(
+        "Current (Set)",
+        snap.currentKnots !== null
+          ? `${snap.currentKnots.toFixed(2)} kn → ${formatCompassCardinal(snap.currentToDeg)} ${snap.currentToDeg !== null ? formatBearing(snap.currentToDeg) : ""}`
+          : "—",
+        "mp-current",
+      );
+      addRow(
+        "Primary Swell",
+        snap.swellHeightM !== null
+          ? `${snap.swellHeightM.toFixed(2)}m (${(snap.swellHeightM * FEET_PER_METER).toFixed(1)}ft) @ ${snap.swellPeriodS?.toFixed(1) ?? "—"}s from ${formatCompassCardinal(snap.swellFromDeg)}`
+          : "—",
+        "mp-swell",
+      );
+      if (snap.windWaveHeightM !== null) {
+        addRow(
+          "Wind Chop",
+          `${snap.windWaveHeightM.toFixed(2)}m @ ${snap.windWavePeriodS?.toFixed(1) ?? "—"}s`,
+        );
+      }
+      if (snap.seaLevelMsl !== null) {
+        addRow("Sea Level / Tide", `${snap.seaLevelMsl >= 0 ? "+" : ""}${snap.seaLevelMsl.toFixed(2)}m MSL`);
+      }
+      if (snap.waterTempC !== null) {
+        const f = (snap.waterTempC * 9) / 5 + 32;
+        addRow("Water Temp", `${snap.waterTempC.toFixed(1)}°C / ${f.toFixed(0)}°F`);
+      }
+
+      popupNode.append(header, coord, rows);
+
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([node.lon, node.lat])
+        .setPopup(new maplibregl.Popup({ offset: 14, closeButton: true }).setDOMContent(popupNode))
+        .addTo(map);
+      marineMarkersRef.current.push(marker);
+    }
+  }, [
+    marineGrid,
+    forecastHour,
+    anyMarineOverlay,
+    props.display.showWindOverlay,
+    props.display.showCurrentOverlay,
+    props.display.showSwellOverlay,
+  ]);
+
   // Update route GeoJSON polyline + draggable waypoint markers + midpoint insert handles + leg labels
   useEffect(() => {
     const map = mapRef.current;
@@ -326,7 +563,6 @@ export default function ChartViewport(props: ChartViewportProps) {
     const liveCoords: [number, number][] = props.waypoints.map(w => [w.lon, w.lat]);
     updateRouteLine(liveCoords);
 
-    // Clear old markers
     wpMarkersRef.current.forEach(m => m.remove());
     wpMarkersRef.current = [];
     midMarkersRef.current.forEach(m => m.remove());
@@ -334,7 +570,6 @@ export default function ChartViewport(props: ChartViewportProps) {
     labelMarkersRef.current.forEach(m => m.remove());
     labelMarkersRef.current = [];
 
-    // Create draggable waypoint markers
     props.waypoints.forEach((wp, idx) => {
       const el = document.createElement("div");
       const roleClass =
@@ -369,7 +604,6 @@ export default function ChartViewport(props: ChartViewportProps) {
       wpMarkersRef.current.push(marker);
     });
 
-    // Midpoint "+" split handles & leg callout badges
     routeSummary.legs.forEach((leg, idx) => {
       const a = props.waypoints[idx];
       const b = props.waypoints[idx + 1];
@@ -542,6 +776,53 @@ export default function ChartViewport(props: ChartViewportProps) {
     }
   }, [props.display.showAnchorages, props.display.showLaunches]);
 
+  // AI Route Proposal Ghost Preview overlay on map (Piton preview-before-commit pattern)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    previewMarkersRef.current.forEach(m => m.remove());
+    previewMarkersRef.current = [];
+
+    const src = map.isStyleLoaded()
+      ? (map.getSource("ai-preview-line") as maplibregl.GeoJSONSource | undefined)
+      : undefined;
+
+    const proposal = props.previewProposal;
+    if (!proposal || proposal.waypoints.length === 0) {
+      src?.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
+
+    src?.setData({
+      type: "FeatureCollection",
+      features:
+        proposal.waypoints.length >= 2
+          ? [
+              {
+                type: "Feature",
+                properties: {},
+                geometry: { type: "LineString", coordinates: proposal.waypoints.map(w => [w.lon, w.lat]) },
+              },
+            ]
+          : [],
+    });
+
+    const bounds = new maplibregl.LngLatBounds();
+    proposal.waypoints.forEach((wp, idx) => {
+      bounds.extend([wp.lon, wp.lat]);
+      const el = document.createElement("div");
+      el.className = "preview-wp-marker";
+      el.textContent = `P${idx + 1}`;
+      el.title = `AI Proposal: ${wp.name}`;
+      const m = new maplibregl.Marker({ element: el }).setLngLat([wp.lon, wp.lat]).addTo(map);
+      previewMarkersRef.current.push(m);
+    });
+
+    if (proposal.waypoints.length >= 2) {
+      map.fitBounds(bounds, { padding: 90, maxZoom: 12.5, duration: 600 });
+    }
+  }, [props.previewProposal]);
+
   // Ruler / Measure line overlay
   useEffect(() => {
     const map = mapRef.current;
@@ -563,29 +844,35 @@ export default function ChartViewport(props: ChartViewportProps) {
     });
   }, [measurePts]);
 
-  // Fly to selected Panama region
+  // Fly to selected Panama region & auto-resample live marine grid after landing
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !props.flyTo) return;
-    map.flyTo({ center: [props.flyTo.center[0], props.flyTo.center[1]], zoom: props.flyTo.zoom, duration: 650 });
-  }, [props.flyTo]);
+    map.flyTo({ center: [props.flyTo.center[0], props.flyTo.center[1]], zoom: props.flyTo.zoom, duration: 600 });
+    if (anyMarineOverlay) {
+      const timer = setTimeout(() => void sampleMarineViewport(), 720);
+      return () => clearTimeout(timer);
+    }
+  }, [props.flyTo, anyMarineOverlay, sampleMarineViewport]);
 
-  // Fit bounds to active route
+  // Fit bounds to active route & refresh live marine grid for the new corridor
   useEffect(() => {
     const map = mapRef.current;
     if (!map || props.fitTrigger === 0) return;
     if (props.waypoints.length === 0) {
       map.flyTo({ center: [PANAMA_DEFAULT_VIEW.center[0], PANAMA_DEFAULT_VIEW.center[1]], zoom: PANAMA_DEFAULT_VIEW.zoom, duration: 500 });
-      return;
-    }
-    if (props.waypoints.length === 1) {
+    } else if (props.waypoints.length === 1) {
       map.flyTo({ center: [props.waypoints[0].lon, props.waypoints[0].lat], zoom: 12, duration: 500 });
-      return;
+    } else {
+      const bounds = new maplibregl.LngLatBounds();
+      props.waypoints.forEach(w => bounds.extend([w.lon, w.lat]));
+      map.fitBounds(bounds, { padding: 80, maxZoom: 13.5, duration: 550 });
     }
-    const bounds = new maplibregl.LngLatBounds();
-    props.waypoints.forEach(w => bounds.extend([w.lon, w.lat]));
-    map.fitBounds(bounds, { padding: 80, maxZoom: 13.5, duration: 550 });
-  }, [props.fitTrigger, props.waypoints]);
+    if (anyMarineOverlay) {
+      const timer = setTimeout(() => void sampleMarineViewport(), 680);
+      return () => clearTimeout(timer);
+    }
+  }, [props.fitTrigger, props.waypoints, anyMarineOverlay, sampleMarineViewport]);
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
@@ -619,6 +906,9 @@ export default function ChartViewport(props: ChartViewportProps) {
     const magDeg = trueToMagneticDeg(trueDeg, dec);
     return `${nm.toFixed(2)} NM · ${formatBearing(magDeg)}M (${formatBearing(trueDeg)}T)`;
   }, [measurePts]);
+
+  const maxHour = Math.max(0, (marineGrid?.hourlyTimes.length ?? 1) - 1);
+  const activeTimeLabel = formatHourBadge(marineGrid?.hourlyTimes[forecastHour], forecastHour);
 
   return (
     <div
@@ -680,6 +970,21 @@ export default function ChartViewport(props: ChartViewportProps) {
         </button>
       </div>
 
+      {/* AI Ghost Proposal Review Banner */}
+      {props.previewProposal && (
+        <div className="floating-proposal-banner" data-testid="ai-proposal-banner">
+          <span>
+            ✦ AI Preview: <strong>{props.previewProposal.title}</strong> ({props.previewProposal.waypoints.length} wps)
+          </span>
+          <button type="button" className="compact-btn primary" onClick={props.onCommitPreviewProposal}>
+            Commit to Voyage
+          </button>
+          <button type="button" className="compact-btn" onClick={props.onDismissPreviewProposal}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Measure readout banner */}
       {props.tool === "measure" && (
         <div className="floating-measure-pill">
@@ -690,6 +995,84 @@ export default function ChartViewport(props: ChartViewportProps) {
               : "Click two points on chart to measure distance & bearing"}
         </div>
       )}
+
+      {/* Floating Live Marine Vector HUD (Wind / Current / Swell + 48h Forecast Scrubber) */}
+      <div className="floating-marine-hud" data-testid="marine-hud">
+        <div className="marine-hud-toggles">
+          <button
+            type="button"
+            className={`hud-chip wind${props.display.showWindOverlay ? " active" : ""}`}
+            onClick={() =>
+              props.onToggleDisplay(
+                { showWindOverlay: !props.display.showWindOverlay },
+                "Toggle live wind vectors",
+              )
+            }
+            title="Live 10m wind arrows (knots, pointing downwind)"
+          >
+            Wind
+          </button>
+          <button
+            type="button"
+            className={`hud-chip current${props.display.showCurrentOverlay ? " active" : ""}`}
+            onClick={() =>
+              props.onToggleDisplay(
+                { showCurrentOverlay: !props.display.showCurrentOverlay },
+                "Toggle live ocean current vectors",
+              )
+            }
+            title="Live ocean current set & drift (knots, flowing towards)"
+          >
+            Current
+          </button>
+          <button
+            type="button"
+            className={`hud-chip swell${props.display.showSwellOverlay ? " active" : ""}`}
+            onClick={() =>
+              props.onToggleDisplay(
+                { showSwellOverlay: !props.display.showSwellOverlay },
+                "Toggle live primary swell vectors",
+              )
+            }
+            title="Live primary swell height, period & direction"
+          >
+            Swell
+          </button>
+          <button
+            type="button"
+            className="hud-chip refresh"
+            disabled={marineLoading || !anyMarineOverlay}
+            onClick={() => void sampleMarineViewport()}
+            title="Re-sample Wind, Current & Swell for the current map view"
+          >
+            {marineLoading ? "Loading…" : "↻ Area"}
+          </button>
+        </div>
+
+        {anyMarineOverlay && maxHour > 0 && (
+          <div className="marine-scrubber">
+            <span className="scrubber-time" data-testid="forecast-time-label">
+              {activeTimeLabel}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.min(48, maxHour)}
+              step={1}
+              value={forecastHour}
+              aria-label="Forecast hour offset"
+              onChange={e => setForecastHour(Number(e.target.value))}
+            />
+            {forecastHour > 0 && (
+              <button type="button" className="mini-pill-btn" onClick={() => setForecastHour(0)}>
+                Now
+              </button>
+            )}
+          </div>
+        )}
+
+        {marineError && <span className="hud-err">{marineError}</span>}
+      </div>
 
       {/* Drag-and-drop import overlay */}
       {dropActive && (

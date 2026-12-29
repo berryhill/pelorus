@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AddHazardsAction, FlyToAction, ProposeRouteAction } from "./ai/protocol";
 import {
   exportFloatPlanCsv,
   exportVoyageGeoJson,
@@ -18,8 +19,10 @@ import {
   type VoyageStateSpec,
   type WaypointKind,
 } from "./chart/source";
+import type { PointMarineWeather } from "./chart/weather";
 import ChartViewport, { type ChartToolMode, type FlyToRequest } from "./components/ChartViewport";
 import OfflineCacheModal from "./components/OfflineCacheModal";
+import PelorusAiPanel from "./components/PelorusAiPanel";
 import WeatherPanel from "./components/WeatherPanel";
 import {
   computeRouteSummary,
@@ -49,7 +52,9 @@ export default function App({ app }: AppProps) {
   const [leftTab, setLeftTab] = useState<"voyages" | "spots">("voyages");
   const [spotFilter, setSpotFilter] = useState<"all" | SpotCategory>("all");
   const [spotQuery, setSpotQuery] = useState("");
-  const [rightTab, setRightTab] = useState<"route" | "vessel" | "history">("route");
+  const [rightTab, setRightTab] = useState<"route" | "ai" | "vessel" | "history">("route");
+  const [liveWeather, setLiveWeather] = useState<readonly PointMarineWeather[]>([]);
+  const [previewProposal, setPreviewProposal] = useState<ProposeRouteAction | null>(null);
   const [selectedWpId, setSelectedWpId] = useState<string | null>(null);
   const [flyTo, setFlyTo] = useState<FlyToRequest | null>(null);
   const [fitTrigger, setFitTrigger] = useState(0);
@@ -250,6 +255,44 @@ export default function App({ app }: AppProps) {
     [activeState, commitNextState],
   );
 
+  const handleCommitAiRoute = useCallback(
+    async (proposal: ProposeRouteAction, asNewVoyage: boolean) => {
+      const mergedVessel = proposal.vessel
+        ? { ...activeState.vessel, ...proposal.vessel }
+        : activeState.vessel;
+      const nextState: VoyageStateSpec = {
+        ...activeState,
+        vessel: mergedVessel,
+        waypoints: proposal.waypoints,
+        hazards: proposal.hazards ? [...activeState.hazards, ...proposal.hazards] : activeState.hazards,
+        notes: proposal.rationale || activeState.notes,
+      };
+      if (asNewVoyage) {
+        await app.createVoyage(proposal.title, nextState, `Pelorus AI route: ${proposal.title}`);
+        setStatusMsg(`Created new voyage from Pelorus AI: ${proposal.title}`);
+      } else {
+        await commitNextState(nextState, `Pelorus AI: ${proposal.title}`);
+      }
+      setPreviewProposal(null);
+      setFitTrigger(n => n + 1);
+    },
+    [app, activeState, commitNextState],
+  );
+
+  const handleCommitAiHazards = useCallback(
+    async (proposal: AddHazardsAction) => {
+      await commitNextState(
+        { ...activeState, hazards: [...activeState.hazards, ...proposal.hazards] },
+        `Pelorus AI hazards: ${proposal.title}`,
+      );
+    },
+    [activeState, commitNextState],
+  );
+
+  const handleAiFlyTo = useCallback((action: FlyToAction) => {
+    setFlyTo({ id: Date.now(), center: [action.lon, action.lat], zoom: action.zoom });
+  }, []);
+
   const updateDisplay = useCallback(
     (patch: Partial<ChartDisplaySettings>, label = "Update chart display") => {
       void commitNextState({ ...activeState, display: { ...activeState.display, ...patch } }, label);
@@ -312,6 +355,11 @@ export default function App({ app }: AppProps) {
       else if (k === "v") setTool("pan");
       else if (k === "h") setTool("hazard");
       else if (k === "m") setTool("measure");
+      else if (k === "a") {
+        setFocusMode(false);
+        setRightOpen(true);
+        setRightTab("ai");
+      }
       else if (k === "f") setFocusMode(prev => !prev);
       else if (k === "escape") {
         setExportMenuOpen(false);
@@ -387,6 +435,18 @@ export default function App({ app }: AppProps) {
         </div>
 
         <div className="v2-tb-right">
+          <button
+            type="button"
+            className={`tb-btn ai-launch-btn${rightTab === "ai" && showRight ? " active" : ""}`}
+            onClick={() => {
+              setFocusMode(false);
+              setRightOpen(true);
+              setRightTab("ai");
+            }}
+            title="Open Pelorus AI Copilot (A)"
+          >
+            ✦ Pelorus AI
+          </button>
           <button
             type="button"
             className="tb-btn"
@@ -742,6 +802,30 @@ export default function App({ app }: AppProps) {
                   />
                   <span>On-Map NM &amp; Bearing Callouts</span>
                 </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={activeState.display.showWindOverlay}
+                    onChange={e => updateDisplay({ showWindOverlay: e.target.checked }, "Toggle live wind vectors")}
+                  />
+                  <span>Live Wind Vectors (kn)</span>
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={activeState.display.showCurrentOverlay}
+                    onChange={e => updateDisplay({ showCurrentOverlay: e.target.checked }, "Toggle live ocean currents")}
+                  />
+                  <span>Live Ocean Currents (Set &amp; Drift)</span>
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={activeState.display.showSwellOverlay}
+                    onChange={e => updateDisplay({ showSwellOverlay: e.target.checked }, "Toggle live primary swell")}
+                  />
+                  <span>Live Primary Swell (m &amp; period)</span>
+                </label>
               </div>
 
               <div className="segmented-2">
@@ -821,7 +905,13 @@ export default function App({ app }: AppProps) {
             selectedWaypointId={selectedWpId}
             flyTo={flyTo}
             fitTrigger={fitTrigger}
+            previewProposal={previewProposal}
+            onCommitPreviewProposal={() => {
+              if (previewProposal) void handleCommitAiRoute(previewProposal, false);
+            }}
+            onDismissPreviewProposal={() => setPreviewProposal(null)}
             onToolChange={setTool}
+            onToggleDisplay={updateDisplay}
             onAddWaypoint={handleAddWaypoint}
             onSetStartWaypoint={handleSetStartWaypoint}
             onMoveWaypoint={handleMoveWaypoint}
@@ -852,7 +942,7 @@ export default function App({ app }: AppProps) {
               </div>
             </div>
 
-            <div className="rail-tabs" role="tablist">
+            <div className="rail-tabs rail-tabs-4" role="tablist">
               <button
                 type="button"
                 role="tab"
@@ -865,11 +955,20 @@ export default function App({ app }: AppProps) {
               <button
                 type="button"
                 role="tab"
+                aria-selected={rightTab === "ai"}
+                className={`tab-ai${rightTab === "ai" ? " active" : ""}`}
+                onClick={() => setRightTab("ai")}
+              >
+                ✦ AI
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={rightTab === "vessel"}
                 className={rightTab === "vessel" ? "active" : ""}
                 onClick={() => setRightTab("vessel")}
               >
-                Vessel &amp; Wx
+                Vessel
               </button>
               <button
                 type="button"
@@ -997,8 +1096,26 @@ export default function App({ app }: AppProps) {
                   )}
                 </section>
 
-                <WeatherPanel waypoints={activeState.waypoints} />
+                <WeatherPanel
+                  waypoints={activeState.waypoints}
+                  legs={summary.legs}
+                  onWeatherLoaded={setLiveWeather}
+                />
               </div>
+            )}
+
+            {rightTab === "ai" && (
+              <PelorusAiPanel
+                voyageName={activeVoyage?.name ?? "Panama Voyage"}
+                revisionId={activeRevision?.revisionId ?? null}
+                state={activeState}
+                liveWeather={liveWeather}
+                previewProposal={previewProposal}
+                onPreviewProposal={setPreviewProposal}
+                onCommitRouteProposal={handleCommitAiRoute}
+                onCommitHazardsProposal={handleCommitAiHazards}
+                onFlyTo={handleAiFlyTo}
+              />
             )}
 
             {rightTab === "vessel" && (
@@ -1090,7 +1207,11 @@ export default function App({ app }: AppProps) {
                   </label>
                 </section>
 
-                <WeatherPanel waypoints={activeState.waypoints} />
+                <WeatherPanel
+                  waypoints={activeState.waypoints}
+                  legs={summary.legs}
+                  onWeatherLoaded={setLiveWeather}
+                />
               </div>
             )}
 
