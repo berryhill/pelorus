@@ -211,7 +211,7 @@ export default function ChartViewport(props: ChartViewportProps) {
 
     mapRef.current = map;
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 130, unit: "nautical" }), "bottom-right");
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-right");
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
     map.on("load", () => {
       mapReadyRef.current = true;

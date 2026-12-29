@@ -1186,6 +1186,16 @@ textarea:focus {
   background: rgba(11, 18, 27, 0.85) !important;
   color: var(--text-muted) !important;
   border: 1px solid var(--line);
+  max-width: 220px;
+  font-size: 9.5px !important;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  max-width: 280px;
+}
+
+.maplibregl-ctrl-attrib-button {
+  filter: invert(0.85);
 }
 
 .maplibregl-ctrl-attrib a {
