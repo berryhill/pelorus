@@ -17,6 +17,13 @@ service:
 env:
   PELORUS_RUNTIME_MODE: hosted-web
   PELORUS_PUBLIC_URL: https://pelorus.172.233.132.209.sslip.io
+  PELORUS_MONGO_DB: pelorus
+
+mongo:
+  enabled: true
+  secretName: pelorus-mongo
+  uriKey: mongo-uri
+  adminTokenKey: admin-token
 
 ingress:
   enabled: true
@@ -30,7 +37,7 @@ ingress:
 resources:
   requests:
     cpu: 25m
-    memory: 64Mi
+    memory: 96Mi
   limits:
     cpu: 250m
-    memory: 256Mi
+    memory: 384Mi

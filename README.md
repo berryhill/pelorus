@@ -33,12 +33,15 @@ Pelorus runs in two complementary modes from a single codebase:
 1. **Hosted Web Mode (`hosted-web` on Kubernetes)** — Surf the live shared catalog (428+ verified boat launches, marinas & anchorages) right in your browser with **zero user accounts, zero login, and zero server-side user storage**. Routes and custom spots live ephemerally in `sessionStorage` and can be exported anytime as `.gpx` or `.pelorus-custody.json`.
 2. **Downloaded Local Mode (`local`)** — Clone and run Pelorus on your own machine (`./launch-pelorus.sh` or `pnpm dev`). Your local install **automatically pulls fresh verified data** from the hosted catalog feed (`/api/catalog/v1/bundle.json`, cached with `ETag` + IndexedDB) while keeping **all your voyages, immutable custody history, custom spots, offline chart tiles, and Pelorus AI (Ollama / `agy` / BYO API) 100% local**.
 
-### Open Data Feeds
+### Open Data Feeds & MongoDB Persistence
 
-- `GET /api/runtime` — Announces runtime mode (`hosted-web` vs. `local`) and catalog digest
+In Kubernetes, the shared catalog (`spots`, `regions`, `starter_voyages`) is backed by a dedicated `pelorus` MongoDB database (`PELORUS_MONGO_URI`), auto-seeded non-destructively from Git on boot so live catalog updates persist across restarts and redeployments without rebuilding the image.
+
+- `GET /api/runtime` — Announces runtime mode (`hosted-web` vs. `local`), storage backend (`mongodb` vs. `memory`), and catalog digest
 - `GET /api/catalog/v1/bundle.json` — CORS-enabled, ETag-cached canonical catalog (`pelorus-catalog/v1`)
 - `GET /api/catalog/v1/spots.geojson` — Standard GeoJSON FeatureCollection of all verified spots
-- `GET /healthz` — Kubernetes liveness & readiness probe
+- `POST /api/catalog/v1/spots` / `DELETE /api/catalog/v1/spots/:id` / `POST /api/catalog/v1/refresh` — Bearer-token (`PELORUS_ADMIN_TOKEN`) authenticated live catalog ingestion & refresh
+- `GET /healthz` — Kubernetes liveness & readiness probe (verifies MongoDB connectivity)
 
 ## Quickstart (Local Mode)
 

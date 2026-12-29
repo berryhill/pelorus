@@ -14,6 +14,7 @@ export type PelorusRuntimeMode = "hosted-web" | "local";
 
 export interface PelorusRuntimeInfo {
   readonly mode: PelorusRuntimeMode;
+  readonly storage?: "mongodb" | "memory";
   readonly sessionOnly: boolean;
   readonly accountsEnabled: false;
   readonly aiEnabled: boolean;
@@ -81,6 +82,7 @@ export async function detectRuntimeInfo(): Promise<PelorusRuntimeInfo> {
     const mode: PelorusRuntimeMode = data.mode === "hosted-web" ? "hosted-web" : "local";
     return {
       mode,
+      ...(data.storage === "mongodb" || data.storage === "memory" ? { storage: data.storage } : {}),
       sessionOnly: typeof data.sessionOnly === "boolean" ? data.sessionOnly : mode === "hosted-web",
       accountsEnabled: false,
       aiEnabled: typeof data.aiEnabled === "boolean" ? data.aiEnabled : mode === "local",
