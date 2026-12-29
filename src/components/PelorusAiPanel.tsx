@@ -25,6 +25,8 @@ export interface PelorusAiPanelProps {
   readonly state: VoyageStateSpec;
   readonly liveWeather: readonly PointMarineWeather[];
   readonly extraSpots: readonly PanamaSpot[];
+  readonly aiEnabled?: boolean;
+  readonly onOpenDownloadLocal?: () => void;
   readonly previewProposal: ProposeRouteAction | null;
   readonly onPreviewProposal: (proposal: ProposeRouteAction | null) => void;
   readonly onCommitRouteProposal: (proposal: ProposeRouteAction, asNewVoyage: boolean) => Promise<void>;
@@ -54,6 +56,8 @@ export default function PelorusAiPanel({
   state,
   liveWeather,
   extraSpots,
+  aiEnabled = true,
+  onOpenDownloadLocal,
   previewProposal,
   onPreviewProposal,
   onCommitRouteProposal,
@@ -77,6 +81,10 @@ export default function PelorusAiPanel({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!aiEnabled) {
+      setStatusLoading(false);
+      return;
+    }
     let active = true;
     setStatusLoading(true);
     fetchPelorusAiStatus()
@@ -98,7 +106,7 @@ export default function PelorusAiPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [aiEnabled]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -333,6 +341,28 @@ export default function PelorusAiPanel({
       </div>
     );
   };
+
+  if (!aiEnabled) {
+    return (
+      <div className="ai-panel" data-testid="pelorus-ai-panel">
+        <div className="ai-hosted-gate">
+          <span className="ai-prop-badge spots">LOCAL FEATURE</span>
+          <h3>Pelorus AI Runs Locally</h3>
+          <p>
+            Public web sessions are account-free and never run server-side LLM calls. Download Pelorus locally to
+            connect <strong>Local Ollama (100% free offline on the boat)</strong>, <strong>Antigravity</strong>, or
+            your own OpenAI-compatible API key—while automatically syncing this server's verified anchorages &amp; boat
+            ramps.
+          </p>
+          {onOpenDownloadLocal && (
+            <button type="button" className="primary-btn" onClick={onOpenDownloadLocal}>
+              ⬇ Download Pelorus Local
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="ai-panel" data-testid="pelorus-ai-panel">

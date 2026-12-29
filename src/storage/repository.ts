@@ -138,7 +138,48 @@ export class IndexedDbVoyageRepository implements VoyageRepository {
   }
 }
 
-export async function openVoyageRepository(): Promise<VoyageRepository> {
+/**
+ * Ephemeral browser-session repository (`sessionStorage`) for hosted web browsing.
+ * Keeps web usage completely account-free with zero server-side user data and clean tab isolation.
+ */
+export class SessionVoyageRepository implements VoyageRepository {
+  private readonly key = "pelorus-session-workspace-v1";
+  private readonly fallback = new MemoryVoyageRepository();
+
+  async load(): Promise<VoyageWorkspaceSnapshot> {
+    if (typeof sessionStorage === "undefined") return this.fallback.load();
+    try {
+      const raw = sessionStorage.getItem(this.key);
+      if (!raw) return structuredClone(EMPTY_WORKSPACE_SNAPSHOT);
+      const parsed = JSON.parse(raw) as VoyageWorkspaceSnapshot;
+      if (parsed && typeof parsed.version === "number" && Array.isArray(parsed.voyages)) {
+        return structuredClone(parsed);
+      }
+      return structuredClone(EMPTY_WORKSPACE_SNAPSHOT);
+    } catch {
+      return structuredClone(EMPTY_WORKSPACE_SNAPSHOT);
+    }
+  }
+
+  async save(
+    expectedVersion: number,
+    next: Omit<VoyageWorkspaceSnapshot, "version">,
+  ): Promise<VoyageWorkspaceSnapshot> {
+    if (typeof sessionStorage === "undefined") return this.fallback.save(expectedVersion, next);
+    const current = await this.load();
+    if (current.version !== expectedVersion) {
+      throw new Error(`CAS conflict: expected workspace version ${expectedVersion}, found ${current.version}`);
+    }
+    const saved: VoyageWorkspaceSnapshot = structuredClone({ ...next, version: expectedVersion + 1 });
+    sessionStorage.setItem(this.key, JSON.stringify(saved));
+    return structuredClone(saved);
+  }
+}
+
+export async function openVoyageRepository(options?: { sessionOnly?: boolean }): Promise<VoyageRepository> {
+  if (options?.sessionOnly) {
+    return new SessionVoyageRepository();
+  }
   if (typeof indexedDB !== "undefined") {
     return new IndexedDbVoyageRepository();
   }

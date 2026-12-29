@@ -1821,6 +1821,100 @@ textarea:focus {
   color: #060b11;
 }
 
+/* ==================== HOSTED WEB SESSION & DOWNLOAD LOCAL MODAL ==================== */
+.modal-wide {
+  width: min(580px, 100%);
+}
+
+.handoff-box {
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  display: grid;
+  gap: 7px;
+}
+
+.handoff-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.handoff-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cmd-block {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font: 11px/1.45 var(--mono);
+  color: var(--marine);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.feed-links {
+  display: grid;
+  gap: 5px;
+}
+
+.feed-links > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.feed-links code {
+  font: 10.5px var(--mono);
+  color: var(--cyan);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-link {
+  color: var(--marine);
+  text-decoration: none;
+  font: 600 11.5px var(--mono);
+}
+
+.repo-link:hover {
+  text-decoration: underline;
+}
+
+.ai-hosted-gate {
+  padding: 18px 14px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.ai-hosted-gate h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.ai-hosted-gate p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 .wp-note {
   padding: 0 8px 6px 33px;
   font-size: 10.5px;

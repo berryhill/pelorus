@@ -24,9 +24,18 @@ import {
 import type { PointMarineWeather } from "./chart/weather";
 import AddSpotModal from "./components/AddSpotModal";
 import ChartViewport, { type ChartToolMode, type FlyToRequest } from "./components/ChartViewport";
+import DownloadLocalModal from "./components/DownloadLocalModal";
 import OfflineCacheModal from "./components/OfflineCacheModal";
 import PelorusAiPanel from "./components/PelorusAiPanel";
 import WeatherPanel from "./components/WeatherPanel";
+import {
+  DEFAULT_LOCAL_RUNTIME,
+  getConfiguredCatalogUrl,
+  loadInitialCatalog,
+  syncServerCatalog,
+  type PelorusRuntimeInfo,
+  type SyncedCatalogState,
+} from "./runtimeMode";
 import {
   computeRouteSummary,
   formatBearing,
@@ -44,12 +53,23 @@ import type { VoyageApplication } from "./workspace";
 
 export interface AppProps {
   readonly app: VoyageApplication;
+  readonly runtime?: PelorusRuntimeInfo;
 }
 
 const WAYPOINT_KINDS: readonly WaypointKind[] = ["waypoint", "launch", "anchorage", "marina", "pass", "reef", "fuel"];
 
-export default function App({ app }: AppProps) {
+export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) {
   const [snapshot, setSnapshot] = useState<VoyageWorkspaceSnapshot>(() => app.getSnapshot());
+  const [catalog, setCatalog] = useState<SyncedCatalogState>(() => ({
+    spots: PANAMA_SPOTS,
+    regions: PANAMA_REGIONS,
+    sha256: runtime.catalogSha256,
+    syncedAt: null,
+    source: "bundled",
+  }));
+  const [catalogSyncing, setCatalogSyncing] = useState(false);
+  const [catalogSyncError, setCatalogSyncError] = useState<string | null>(null);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [tool, setTool] = useState<ChartToolMode>("plot");
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -84,9 +104,46 @@ export default function App({ app }: AppProps) {
     void getTileCacheStats().then(setCacheStats);
   }, []);
 
+  const handleSyncCatalog = useCallback(
+    async (targetUrl?: string) => {
+      const url = targetUrl || getConfiguredCatalogUrl(runtime);
+      setCatalogSyncing(true);
+      setCatalogSyncError(null);
+      try {
+        const synced = await syncServerCatalog(url, !runtime.sessionOnly);
+        setCatalog(synced);
+        setStatusMsg(
+          `Synced ${synced.spots.length} verified spots from server catalog (${synced.sha256.slice(0, 10)})`,
+        );
+      } catch (err) {
+        setCatalogSyncError(err instanceof Error ? err.message : "Catalog sync failed");
+      } finally {
+        setCatalogSyncing(false);
+      }
+    },
+    [runtime],
+  );
+
   useEffect(() => {
     refreshCacheStats();
-    void loadCustomSpots().then(setCustomSpots);
+    void loadCustomSpots(runtime.sessionOnly).then(setCustomSpots);
+    void loadInitialCatalog(runtime.sessionOnly).then(initial => {
+      setCatalog(initial);
+      // In hosted-web mode, pull live from same-origin /api/catalog/v1/bundle.json;
+      // in local mode, silently attempt background refresh from upstream server when online.
+      if (runtime.mode === "hosted-web") {
+        void syncServerCatalog(runtime.catalogEndpoint, false)
+          .then(setCatalog)
+          .catch(() => undefined);
+      } else if (typeof navigator === "undefined" || navigator.onLine) {
+        const upstream = getConfiguredCatalogUrl(runtime);
+        if (upstream && !upstream.startsWith("/")) {
+          void syncServerCatalog(upstream, true)
+            .then(setCatalog)
+            .catch(() => undefined);
+        }
+      }
+    });
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);
@@ -95,7 +152,7 @@ export default function App({ app }: AppProps) {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, [refreshCacheStats]);
+  }, [refreshCacheStats, runtime]);
 
   const activeVoyage = useMemo(
     () => snapshot.voyages.find(v => v.id === snapshot.activeVoyageId) ?? snapshot.voyages[0] ?? null,
@@ -181,23 +238,27 @@ export default function App({ app }: AppProps) {
   );
 
   const allSpots = useMemo<readonly PanamaSpot[]>(
-    () => [...customSpots, ...PANAMA_SPOTS, ...discoveredSpots],
-    [customSpots, discoveredSpots],
+    () => [...customSpots, ...catalog.spots, ...discoveredSpots],
+    [customSpots, catalog.spots, discoveredSpots],
   );
 
   const handleSaveCustomSpot = useCallback(async (spot: PanamaSpot) => {
-    const next = await saveCustomSpots([{ ...spot, source: "user" }, ...customSpots]);
+    const next = await saveCustomSpots([{ ...spot, source: "user" }, ...customSpots], runtime.sessionOnly);
     setCustomSpots(next);
     setDiscoveredSpots(prev => prev.filter(s => s.id !== spot.id));
     setPendingSpotCoord(null);
-    setStatusMsg(`Saved custom ${spot.category}: ${spot.name}`);
-  }, [customSpots]);
+    setStatusMsg(
+      runtime.sessionOnly
+        ? `Pinned ${spot.name} in this session (Download Local to save permanently)`
+        : `Saved custom ${spot.category}: ${spot.name}`,
+    );
+  }, [customSpots, runtime.sessionOnly]);
 
   const handleDeleteCustomSpot = useCallback(async (id: string) => {
-    const next = await saveCustomSpots(customSpots.filter(s => s.id !== id));
+    const next = await saveCustomSpots(customSpots.filter(s => s.id !== id), runtime.sessionOnly);
     setCustomSpots(next);
     setStatusMsg("Removed custom spot");
-  }, [customSpots]);
+  }, [customSpots, runtime.sessionOnly]);
 
   const handleImportSpotsPack = useCallback(async (files: FileList) => {
     setErrorMsg(null);
@@ -211,22 +272,22 @@ export default function App({ app }: AppProps) {
       }
     }
     if (imported.length > 0) {
-      const next = await saveCustomSpots([...imported, ...customSpots]);
+      const next = await saveCustomSpots([...imported, ...customSpots], runtime.sessionOnly);
       setCustomSpots(next);
       setSpotFilter("user");
       setStatusMsg(`Imported ${imported.length} anchorages/launches into My Spots`);
     }
-  }, [customSpots]);
+  }, [customSpots, runtime.sessionOnly]);
 
   const handleCommitAiSpots = useCallback(
     async (proposal: AddSpotsAction) => {
-      const next = await saveCustomSpots([...proposal.spots, ...customSpots]);
+      const next = await saveCustomSpots([...proposal.spots, ...customSpots], runtime.sessionOnly);
       setCustomSpots(next);
       setLeftTab("spots");
       setSpotFilter("user");
       setStatusMsg(`Saved ${proposal.spots.length} Pelorus AI spot(s) to My Spots`);
     },
-    [customSpots],
+    [customSpots, runtime.sessionOnly],
   );
 
   const spotRegions = useMemo(() => {
@@ -514,11 +575,25 @@ export default function App({ app }: AppProps) {
             {activeRevision ? activeRevision.revisionId.slice(0, 12) : "no-rev"}
           </span>
           <span className={`net-badge ${online ? "online" : "offline"}`}>
-            {online ? "ONLINE" : "OFFLINE"} · {cacheStats.count} cached tiles
+            {runtime.sessionOnly
+              ? `WEB SESSION · ${catalog.spots.length} spots`
+              : `${online ? "LOCAL" : "OFFLINE"} · ${cacheStats.count} tiles`}
           </span>
         </div>
 
         <div className="v2-tb-right">
+          <button
+            type="button"
+            className={`tb-btn ${runtime.sessionOnly ? "primary" : ""}`}
+            onClick={() => setDownloadModalOpen(true)}
+            title={
+              runtime.sessionOnly
+                ? "Download Pelorus locally to keep your routes/spots private & offline while syncing this server's data"
+                : "Sync latest verified launches & anchorages from hosted Pelorus server"
+            }
+          >
+            {runtime.sessionOnly ? "⬇ Download Local" : "↻ Data Sync"}
+          </button>
           <button
             type="button"
             className={`tb-btn ai-launch-btn${rightTab === "ai" && showRight ? " active" : ""}`}
@@ -915,7 +990,7 @@ export default function App({ app }: AppProps) {
                 <h3>Jump to Panama · CR · CO</h3>
               </div>
               <div className="region-grid">
-                {PANAMA_REGIONS.map(reg => (
+                {catalog.regions.map(reg => (
                   <button
                     key={reg.id}
                     type="button"
@@ -1335,6 +1410,8 @@ export default function App({ app }: AppProps) {
                 state={activeState}
                 liveWeather={liveWeather}
                 extraSpots={[...customSpots, ...discoveredSpots]}
+                aiEnabled={runtime.aiEnabled}
+                onOpenDownloadLocal={() => setDownloadModalOpen(true)}
                 previewProposal={previewProposal}
                 onPreviewProposal={setPreviewProposal}
                 onCommitRouteProposal={handleCommitAiRoute}
@@ -1518,6 +1595,18 @@ export default function App({ app }: AppProps) {
         coord={pendingSpotCoord}
         onClose={() => setPendingSpotCoord(null)}
         onSave={spot => void handleSaveCustomSpot(spot)}
+      />
+
+      <DownloadLocalModal
+        open={downloadModalOpen}
+        runtime={runtime}
+        catalog={catalog}
+        syncing={catalogSyncing}
+        syncError={catalogSyncError}
+        onClose={() => setDownloadModalOpen(false)}
+        onSyncNow={handleSyncCatalog}
+        onExportCustody={() => void handleExport("custody")}
+        onExportGpx={() => void handleExport("gpx")}
       />
     </div>
   );

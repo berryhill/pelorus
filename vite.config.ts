@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { createPelorusAiMiddleware } from "./server/aiMiddleware";
+import { createCatalogMiddleware } from "./server/catalogApi";
 
 const CONFIG_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -23,21 +24,24 @@ function resolveBuildSha(): string {
   return "dev";
 }
 
-function pelorusAiPlugin() {
-  const middleware = createPelorusAiMiddleware();
+function pelorusServerPlugin() {
+  const aiMiddleware = createPelorusAiMiddleware();
+  const catalogMiddleware = createCatalogMiddleware({ mode: "local", aiEnabled: true });
   return {
-    name: "pelorus-ai-relay",
-    configureServer(server: { middlewares: { use: (fn: typeof middleware) => void } }) {
-      server.middlewares.use(middleware);
+    name: "pelorus-local-relay",
+    configureServer(server: { middlewares: { use: (fn: typeof aiMiddleware) => void } }) {
+      server.middlewares.use(catalogMiddleware);
+      server.middlewares.use(aiMiddleware);
     },
-    configurePreviewServer(server: { middlewares: { use: (fn: typeof middleware) => void } }) {
-      server.middlewares.use(middleware);
+    configurePreviewServer(server: { middlewares: { use: (fn: typeof aiMiddleware) => void } }) {
+      server.middlewares.use(catalogMiddleware);
+      server.middlewares.use(aiMiddleware);
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), pelorusAiPlugin()],
+  plugins: [react(), pelorusServerPlugin()],
   define: {
     __PELORUS_BUILD_SHA__: JSON.stringify(resolveBuildSha()),
   },
