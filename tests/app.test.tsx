@@ -63,11 +63,12 @@ describe("Pelorus workbench UI", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Custody/i }));
     expect(screen.getByText(/Canonical Source/i)).toBeInTheDocument();
 
-    // Switch to Launches & Spots directory and filter to boat ramps & anchorages
+    // Switch to Launches & Spots directory and filter to boat ramps & Bocas anchorages
     fireEvent.click(screen.getByRole("tab", { name: /Launches & Spots/i }));
     fireEvent.click(screen.getByRole("button", { name: "Ramps" }));
     expect(screen.getByText("Puerto Mutis Ramp (Montijo)")).toBeInTheDocument();
-    expect(screen.getByText("Playa El Arenal Launch (Pedasí)")).toBeInTheDocument();
+    expect(screen.getByText("Muelle Público de Gamboa (Gatun Lake)")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filter spots by Panama region"), { target: { value: "Bocas del Toro" } });
     fireEvent.click(screen.getByRole("button", { name: "Anchors" }));
     expect(screen.getByText("Red Frog Marina / Bahía Honda")).toBeInTheDocument();
     expect(screen.getByText("Cayo Zapatilla No. 1 (West Sand Lee)")).toBeInTheDocument();

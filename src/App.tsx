@@ -56,7 +56,9 @@ export default function App({ app }: AppProps) {
   const [focusMode, setFocusMode] = useState(false);
   const [leftTab, setLeftTab] = useState<"voyages" | "spots">("voyages");
   const [spotFilter, setSpotFilter] = useState<"all" | SpotCategory | "user" | "osm">("all");
+  const [spotRegion, setSpotRegion] = useState<string>("all");
   const [spotQuery, setSpotQuery] = useState("");
+  const [spotLimit, setSpotLimit] = useState(40);
   const [customSpots, setCustomSpots] = useState<readonly PanamaSpot[]>([]);
   const [discoveredSpots, setDiscoveredSpots] = useState<readonly PanamaSpot[]>([]);
   const [pendingSpotCoord, setPendingSpotCoord] = useState<LatLon | null>(null);
@@ -227,9 +229,18 @@ export default function App({ app }: AppProps) {
     [customSpots],
   );
 
+  const spotRegions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of allSpots) {
+      counts.set(s.region, (counts.get(s.region) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [allSpots]);
+
   const filteredSpots = useMemo(() => {
     const q = spotQuery.trim().toLowerCase();
     return allSpots.filter(s => {
+      if (spotRegion !== "all" && s.region !== spotRegion) return false;
       if (spotFilter === "user" && s.source !== "user") return false;
       else if (spotFilter === "osm" && s.source !== "osm" && s.source !== "benthic") return false;
       else if (
@@ -242,7 +253,12 @@ export default function App({ app }: AppProps) {
       const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""} ${s.protection ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [allSpots, spotFilter, spotQuery]);
+  }, [allSpots, spotFilter, spotRegion, spotQuery]);
+
+  const visibleSpots = useMemo(
+    () => filteredSpots.slice(0, spotLimit),
+    [filteredSpots, spotLimit],
+  );
 
   const handleMoveWaypoint = useCallback(
     (id: string, lat: number, lon: number) => {
@@ -698,18 +714,40 @@ export default function App({ app }: AppProps) {
                   <input
                     type="search"
                     className="spot-search-input"
-                    placeholder="Search San Blas, Azuero, ramp, 4x4, Coiba…"
+                    placeholder="Search Bocas, San Blas, Las Perlas, ramp, Coiba…"
                     value={spotQuery}
-                    onChange={e => setSpotQuery(e.target.value)}
+                    onChange={e => {
+                      setSpotQuery(e.target.value);
+                      setSpotLimit(40);
+                    }}
                     aria-label="Search Panama launches and anchorages"
                   />
+                  <select
+                    className="spot-region-select"
+                    value={spotRegion}
+                    onChange={e => {
+                      setSpotRegion(e.target.value);
+                      setSpotLimit(40);
+                    }}
+                    aria-label="Filter spots by Panama region"
+                  >
+                    <option value="all">All Panama Regions ({allSpots.length})</option>
+                    {spotRegions.map(([reg, count]) => (
+                      <option key={reg} value={reg}>
+                        {reg} ({count})
+                      </option>
+                    ))}
+                  </select>
                   <div className="spot-filter-bar spot-filter-6">
                     {(["all", "launch", "anchorage", "marina", "user", "osm"] as const).map(cat => (
                       <button
                         key={cat}
                         type="button"
                         className={spotFilter === cat ? "active" : ""}
-                        onClick={() => setSpotFilter(cat)}
+                        onClick={() => {
+                          setSpotFilter(cat);
+                          setSpotLimit(40);
+                        }}
                       >
                         {cat === "all"
                           ? "All"
@@ -726,7 +764,7 @@ export default function App({ app }: AppProps) {
                     ))}
                   </div>
                   <div className="spot-list">
-                    {filteredSpots.map(spot => (
+                    {visibleSpots.map(spot => (
                       <div key={spot.id} className={`spot-card${spot.source ? ` src-${spot.source}` : ""}`}>
                         <div
                           className="spot-card-head"
@@ -799,6 +837,15 @@ export default function App({ app }: AppProps) {
                         )}
                       </div>
                     ))}
+                    {filteredSpots.length > visibleSpots.length && (
+                      <button
+                        type="button"
+                        className="compact-btn accent"
+                        onClick={() => setSpotLimit(n => n + 60)}
+                      >
+                        Show more ({filteredSpots.length - visibleSpots.length} remaining)
+                      </button>
+                    )}
                     {filteredSpots.length === 0 && (
                       <div className="empty-box">
                         No spots match. Try clicking <strong>⌖ Scan Area (OSM)</strong> or <strong>+ Drop Spot</strong>.

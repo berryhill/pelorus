@@ -4,6 +4,11 @@
  */
 
 import { BOCAS_VERIFIED_SPOTS, SAN_BLAS_EXPANDED_SPOTS } from "./caribbeanAnchorages";
+import {
+  PANAMA_EXPANDED_ANCHORAGES,
+  PANAMA_EXPANDED_LAUNCHES,
+  PANAMA_EXPANDED_MARINAS,
+} from "./panamaExpandedSpots";
 import { DEFAULT_CHART_DISPLAY, DEFAULT_VESSEL_PROFILE, type VoyageStateSpec } from "./source";
 
 export interface PanamaRegion {
@@ -62,7 +67,7 @@ export const PANAMA_REGIONS: readonly PanamaRegion[] = Object.freeze([
     coast: "Pacific",
     center: [-80.18, 7.53],
     zoom: 10.2,
-    note: "Playa Venao, Pedasí El Arenal, Mensabé, Búcaro & Isla Iguana",
+    note: "Playa Venao, Pedasí, Mensabé, Búcaro, Cambutal, Guararé, El Agallito, Isla Iguana & Isla Cañas",
   },
   {
     id: "coiba",
@@ -70,55 +75,55 @@ export const PANAMA_REGIONS: readonly PanamaRegion[] = Object.freeze([
     coast: "Pacific",
     center: [-81.48, 7.58],
     zoom: 9.5,
-    note: "Santa Catalina, Puerto Mutis, Cébaco & Coiba National Park",
+    note: "Santa Catalina, Hicaco, Pixvae, Puerto Mutis, El Nance, Bahía Honda, Cébaco, Coiba & Jicarón",
   },
   {
     id: "boca-chica",
     name: "Boca Chica / Chiriquí",
     coast: "Pacific",
-    center: [-82.22, 8.18],
-    zoom: 10.8,
-    note: "Gulf of Chiriquí ramps, islands & sportfishing staging",
+    center: [-82.22, 8.15],
+    zoom: 10.3,
+    note: "Boca Chica, Puerto Pedregal, Armuelles, Isla Parida, Bolaños, Gámez, Palenque & Islas Secas",
   },
   {
     id: "riviera",
     name: "Vista Mar / Chame",
     coast: "Pacific",
-    center: [-79.82, 8.56],
-    zoom: 10.6,
-    note: "Vista Mar Marina & Punta Chame launches",
+    center: [-79.74, 8.56],
+    zoom: 10.3,
+    note: "Vista Mar Marina, Punta Chame, Bejuco ramp, Isla Otoque & Isla Bona",
   },
   {
     id: "panama-city",
     name: "Panama City / Taboga",
     coast: "Pacific",
-    center: [-79.53, 8.86],
-    zoom: 11.4,
-    note: "La Playita, Flamenco Marina & Isla Taboga",
+    center: [-79.55, 8.88],
+    zoom: 11.0,
+    note: "Amador, Diablo, Vacamonte, Veracruz, Caimito, Balboa YC, Ocean Reef, Taboga & Taboguilla",
   },
   {
     id: "las-perlas",
     name: "Las Perlas",
     coast: "Pacific",
-    center: [-79.00, 8.50],
-    zoom: 10.2,
-    note: "Contadora, Saboga, Chapera & Isla del Rey anchorages",
+    center: [-79.00, 8.46],
+    zoom: 10.0,
+    note: "25+ verified anchorages & marinas from Pacheca, Contadora & Viveros to Pedro González, San José & Isla del Rey",
   },
   {
     id: "canal",
     name: "Panama Canal",
     coast: "Canal",
-    center: [-79.82, 9.15],
-    zoom: 10.2,
-    note: "Shelter Bay, Gatun Lake & Miraflores approaches (ACP pilotage required)",
+    center: [-79.82, 9.18],
+    zoom: 10.0,
+    note: "Shelter Bay, The Flats, Gamboa Public Ramp, Gatun Lake, Club Náutico Caribe & Río Indio",
   },
   {
     id: "portobelo",
     name: "Portobelo & Linton",
     coast: "Caribbean",
-    center: [-79.60, 9.59],
-    zoom: 11.2,
-    note: "Portobelo Bay, Puerto Lindo & Linton Bay Marina",
+    center: [-79.56, 9.59],
+    zoom: 10.8,
+    note: "Portobelo, La Caldera, Playa Blanca, Panamarina, Linton Bay, La Guaira, Isla Grande, Nombre de Dios & Turtle Cay",
   },
   {
     id: "san-blas",
@@ -422,16 +427,16 @@ export const PANAMA_SPOTS: readonly PanamaSpot[] = Object.freeze([
   },
   {
     id: "anc-granito-oro",
-    name: "Isla Ranchería / Granito de Oro",
+    name: "Granito de Oro (Coiba Park)",
     region: "Coiba",
     coast: "Pacific",
     category: "anchorage",
-    lat: 7.6397,
-    lon: -81.6968,
+    lat: 7.5934,
+    lon: -81.707,
     depthHint: "6–12m sand",
     holding: "Sand/rock patches",
     protection: "Day anchorage; watch afternoon swell",
-    notes: "Premier snorkeling islet off NE Coiba; verify coral edges on satellite view.",
+    notes: "Satellite-verified premier snorkeling islet off NE Coiba; verify coral edges on satellite view.",
   },
   {
     id: "anc-boca-chica",
@@ -708,6 +713,9 @@ export const PANAMA_SPOTS: readonly PanamaSpot[] = Object.freeze([
   },
   ...BOCAS_VERIFIED_SPOTS,
   ...SAN_BLAS_EXPANDED_SPOTS,
+  ...PANAMA_EXPANDED_LAUNCHES,
+  ...PANAMA_EXPANDED_MARINAS,
+  ...PANAMA_EXPANDED_ANCHORAGES,
 ]);
 
 export const STARTER_VOYAGES: readonly StarterVoyageTemplate[] = Object.freeze([
