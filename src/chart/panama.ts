@@ -68,6 +68,9 @@ export interface PanamaSpot {
   // Anchorage specifics
   readonly holding?: string;
   readonly protection?: string;
+  // Grounded external provenance (optional inline for live scans / custom spots)
+  readonly osmRef?: string;
+  readonly officialUrl?: string;
 }
 
 export interface StarterVoyageTemplate {

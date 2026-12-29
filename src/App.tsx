@@ -11,6 +11,12 @@ import {
   triggerTextDownload,
 } from "./chart/io";
 import { PANAMA_REGIONS, PANAMA_SPOTS, STARTER_VOYAGES, type PanamaSpot, type SpotCategory } from "./chart/panama";
+import {
+  resolveSpotProvenance,
+  TRUST_LEVEL_META,
+  type SpotFieldReview,
+  type SpotTrustLevel,
+} from "./chart/provenance";
 import { currentRevisionOf, currentStateOf } from "./chart/revisions";
 import {
   DEFAULT_CHART_DISPLAY,
@@ -47,7 +53,13 @@ import {
   type LatLon,
 } from "./domain";
 import { getTileCacheStats, type TileCacheStats } from "./storage/blobStore";
-import { loadCustomSpots, saveCustomSpots } from "./storage/customSpots";
+import {
+  clearSpotReview,
+  loadCustomSpots,
+  loadSpotReviews,
+  saveCustomSpots,
+  saveSpotReview,
+} from "./storage/customSpots";
 import type { VoyageWorkspaceSnapshot } from "./storage/repository";
 import type { VoyageApplication } from "./workspace";
 
@@ -76,11 +88,18 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
   const [focusMode, setFocusMode] = useState(false);
   const [leftTab, setLeftTab] = useState<"voyages" | "spots">("voyages");
   const [spotFilter, setSpotFilter] = useState<"all" | SpotCategory | "user" | "osm">("all");
+  const [spotTrustFilter, setSpotTrustFilter] = useState<"all" | SpotTrustLevel>("all");
   const [spotRegion, setSpotRegion] = useState<string>("all");
   const [spotQuery, setSpotQuery] = useState("");
   const [spotLimit, setSpotLimit] = useState(40);
   const [customSpots, setCustomSpots] = useState<readonly PanamaSpot[]>([]);
   const [discoveredSpots, setDiscoveredSpots] = useState<readonly PanamaSpot[]>([]);
+  const [spotReviews, setSpotReviews] = useState<Readonly<Record<string, SpotFieldReview>>>({});
+  const [reviewEditor, setReviewEditor] = useState<{
+    spotId: string;
+    status: "verified" | "flagged";
+    note: string;
+  } | null>(null);
   const [pendingSpotCoord, setPendingSpotCoord] = useState<LatLon | null>(null);
   const [scanTrigger, setScanTrigger] = useState(0);
   const [rightTab, setRightTab] = useState<"route" | "ai" | "vessel" | "history">("route");
@@ -127,6 +146,7 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
   useEffect(() => {
     refreshCacheStats();
     void loadCustomSpots(runtime.sessionOnly).then(setCustomSpots);
+    void loadSpotReviews(runtime.sessionOnly).then(setSpotReviews);
     void loadInitialCatalog(runtime.sessionOnly).then(initial => {
       setCatalog(initial);
       // In hosted-web mode, pull live from same-origin /api/catalog/v1/bundle.json;
@@ -260,6 +280,40 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
     setStatusMsg("Removed custom spot");
   }, [customSpots, runtime.sessionOnly]);
 
+  const handleSetSpotReview = useCallback(
+    async (spotId: string, status: "verified" | "flagged", note?: string) => {
+      const next = await saveSpotReview(
+        spotReviews,
+        {
+          spotId,
+          status,
+          ...(note?.trim() ? { note: note.trim() } : {}),
+          updatedAt: new Date().toISOString(),
+        },
+        runtime.sessionOnly,
+      );
+      setSpotReviews(next);
+      setReviewEditor(null);
+      const target = allSpots.find(s => s.id === spotId);
+      setStatusMsg(
+        status === "verified"
+          ? `Field-verified: ${target?.name ?? spotId}`
+          : `Flagged caution on: ${target?.name ?? spotId}`,
+      );
+    },
+    [spotReviews, allSpots, runtime.sessionOnly],
+  );
+
+  const handleClearSpotReview = useCallback(
+    async (spotId: string) => {
+      const next = await clearSpotReview(spotReviews, spotId, runtime.sessionOnly);
+      setSpotReviews(next);
+      setReviewEditor(null);
+      setStatusMsg("Cleared field verification status");
+    },
+    [spotReviews, runtime.sessionOnly],
+  );
+
   const handleImportSpotsPack = useCallback(async (files: FileList) => {
     setErrorMsg(null);
     const imported: PanamaSpot[] = [];
@@ -298,7 +352,7 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [allSpots]);
 
-  const filteredSpots = useMemo(() => {
+  const baseFilteredSpots = useMemo(() => {
     const q = spotQuery.trim().toLowerCase();
     return allSpots.filter(s => {
       if (spotRegion !== "all" && s.region !== spotRegion) return false;
@@ -311,10 +365,31 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
         return false;
       }
       if (!q) return true;
-      const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""} ${s.protection ?? ""}`.toLowerCase();
+      const reviewNote = spotReviews[s.id]?.note ?? "";
+      const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""} ${s.protection ?? ""} ${reviewNote}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [allSpots, spotFilter, spotRegion, spotQuery]);
+  }, [allSpots, spotFilter, spotRegion, spotQuery, spotReviews]);
+
+  const spotTrustCounts = useMemo(() => {
+    const counts: Record<SpotTrustLevel, number> = {
+      field: 0,
+      verified: 0,
+      satellite: 0,
+      candidate: 0,
+      flagged: 0,
+    };
+    for (const s of baseFilteredSpots) {
+      const prov = resolveSpotProvenance(s, spotReviews[s.id]);
+      counts[prov.level] += 1;
+    }
+    return counts;
+  }, [baseFilteredSpots, spotReviews]);
+
+  const filteredSpots = useMemo(() => {
+    if (spotTrustFilter === "all") return baseFilteredSpots;
+    return baseFilteredSpots.filter(s => resolveSpotProvenance(s, spotReviews[s.id]).level === spotTrustFilter);
+  }, [baseFilteredSpots, spotTrustFilter, spotReviews]);
 
   const visibleSpots = useMemo(
     () => filteredSpots.slice(0, spotLimit),
@@ -768,7 +843,11 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                       className="compact-btn"
                       disabled={customSpots.length === 0}
                       onClick={() =>
-                        triggerTextDownload("pelorus-my-spots.gpx", exportSpotsGpx(customSpots), "application/gpx+xml")
+                        triggerTextDownload(
+                          "pelorus-my-spots.gpx",
+                          exportSpotsGpx(customSpots, spotReviews),
+                          "application/gpx+xml",
+                        )
                       }
                       title="Export My Spots as GPX waypoints"
                     >
@@ -838,26 +917,47 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                       </button>
                     ))}
                   </div>
+                  <div className="spot-trust-bar" role="group" aria-label="Filter spots by legitimacy level">
+                    {(["all", "verified", "satellite", "candidate", "field", "flagged"] as const).map(tier => {
+                      const count = tier === "all" ? baseFilteredSpots.length : spotTrustCounts[tier];
+                      const meta = tier === "all" ? null : TRUST_LEVEL_META[tier];
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          className={`trust-filter-btn${tier !== "all" ? ` trust-${tier}` : ""}${spotTrustFilter === tier ? " active" : ""}`}
+                          title={meta ? meta.description : "Show all verification tiers"}
+                          onClick={() => {
+                            setSpotTrustFilter(tier);
+                            setSpotLimit(40);
+                          }}
+                        >
+                          {tier === "all" ? `All (${count})` : `${meta!.short} (${count})`}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="spot-list">
-                    {visibleSpots.map(spot => (
-                      <div key={spot.id} className={`spot-card${spot.source ? ` src-${spot.source}` : ""}`}>
+                    {visibleSpots.map(spot => {
+                      const prov = resolveSpotProvenance(spot, spotReviews[spot.id]);
+                      const editingThis = reviewEditor?.spotId === spot.id;
+                      return (
+                      <div key={spot.id} className={`spot-card trust-card-${prov.level}${spot.source ? ` src-${spot.source}` : ""}`}>
                         <div
                           className="spot-card-head"
                           onClick={() => setFlyTo({ id: Date.now(), center: [spot.lon, spot.lat], zoom: 12.8 })}
                           title="Click to zoom chart to this spot"
                         >
-                          <span className={`spot-cat-badge cat-${spot.category}`}>
-                            {spot.category === "launch"
-                              ? (spot.launchSurface ?? "launch").replace("-", " ")
-                              : spot.category}
-                            {spot.source === "osm"
-                              ? " · OSM"
-                              : spot.source === "benthic"
-                                ? " · SAND 5m"
-                                : spot.source === "user"
-                                  ? " · ★"
-                                  : ""}
-                          </span>
+                          <div className="spot-badge-group">
+                            <span className={`spot-cat-badge cat-${spot.category}`}>
+                              {spot.category === "launch"
+                                ? (spot.launchSurface ?? "launch").replace("-", " ")
+                                : spot.category}
+                            </span>
+                            <span className={`trust-pill trust-${prov.level}`} title={prov.summary}>
+                              {prov.shortLabel}
+                            </span>
+                          </div>
                           <small className={`coast-tag coast-${spot.coast.toLowerCase()}`}>{spot.region}</small>
                         </div>
                         <button
@@ -870,6 +970,65 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                         </button>
                         {spot.vehicleNote && <div className="spot-meta-line">{spot.vehicleNote}</div>}
                         {spot.protection && <div className="spot-meta-line">{spot.protection}</div>}
+
+                        {prov.fieldReview && (
+                          <div className={`spot-field-banner status-${prov.fieldReview.status}`}>
+                            <span>
+                              {prov.fieldReview.status === "verified" ? "✓ Verified" : "⚠ Flagged"} (
+                              {prov.fieldReview.updatedAt.slice(0, 10)})
+                              {prov.fieldReview.note ? `: ${prov.fieldReview.note}` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              className="tiny-link-btn"
+                              onClick={() => void handleClearSpotReview(spot.id)}
+                              title="Clear your field verification status"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="spot-sources-row" title={prov.summary}>
+                          {prov.sources.map((src, idx) =>
+                            src.url ? (
+                              <a
+                                key={`${src.kind}-${idx}`}
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`source-chip src-kind-${src.kind}`}
+                                title={src.detail ?? src.label}
+                              >
+                                {src.label} ↗
+                              </a>
+                            ) : (
+                              <span
+                                key={`${src.kind}-${idx}`}
+                                className={`source-chip src-kind-${src.kind}`}
+                                title={src.detail ?? src.label}
+                              >
+                                {src.label}
+                              </span>
+                            ),
+                          )}
+                        </div>
+
+                        <div className="spot-verify-links">
+                          <span className="verify-links-label">Verify:</span>
+                          {prov.verifyLinks.map(link => (
+                            <a
+                              key={link.id}
+                              href={link.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={link.title}
+                            >
+                              {link.label} ↗
+                            </a>
+                          ))}
+                        </div>
+
                         <div className="spot-card-actions">
                           <button
                             type="button"
@@ -892,6 +1051,77 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                             + Add Stop
                           </button>
                         </div>
+
+                        <div className="spot-logbook-actions">
+                          <button
+                            type="button"
+                            className={`compact-btn${prov.fieldReview?.status === "verified" ? " primary" : ""}`}
+                            onClick={() =>
+                              setReviewEditor({
+                                spotId: spot.id,
+                                status: "verified",
+                                note: prov.fieldReview?.note ?? "",
+                              })
+                            }
+                            title="Mark personally field-verified with optional logbook note"
+                          >
+                            ✓ Verify
+                          </button>
+                          <button
+                            type="button"
+                            className={`compact-btn${prov.fieldReview?.status === "flagged" ? " danger" : ""}`}
+                            onClick={() =>
+                              setReviewEditor({
+                                spotId: spot.id,
+                                status: "flagged",
+                                note: prov.fieldReview?.note ?? "",
+                              })
+                            }
+                            title="Flag an issue (shoaling, private gate, damaged ramp, bad holding)"
+                          >
+                            ⚠ Flag
+                          </button>
+                        </div>
+
+                        {editingThis && reviewEditor && (
+                          <form
+                            className="spot-review-editor"
+                            onSubmit={e => {
+                              e.preventDefault();
+                              void handleSetSpotReview(spot.id, reviewEditor.status, reviewEditor.note);
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={reviewEditor.note}
+                              placeholder={
+                                reviewEditor.status === "verified"
+                                  ? "Optional field note (holding, ramp fee, depth)…"
+                                  : "Why flag? (ramp closed, shoal, private dock…)"
+                              }
+                              aria-label="Field verification note"
+                              onChange={e =>
+                                setReviewEditor({ ...reviewEditor, note: e.target.value })
+                              }
+                            />
+                            <div className="spot-review-editor-btns">
+                              <button
+                                type="submit"
+                                className={`compact-btn ${reviewEditor.status === "verified" ? "primary" : "danger"}`}
+                              >
+                                Save {reviewEditor.status === "verified" ? "Verified" : "Flag"}
+                              </button>
+                              <button
+                                type="button"
+                                className="compact-btn"
+                                onClick={() => setReviewEditor(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
                         {(spot.source === "osm" || spot.source === "benthic") && (
                           <button
                             type="button"
@@ -911,7 +1141,8 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                           </button>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                     {filteredSpots.length > visibleSpots.length && (
                       <button
                         type="button"
@@ -1184,6 +1415,7 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
             waypoints={activeState.waypoints}
             hazards={activeState.hazards}
             allSpots={allSpots}
+            spotReviews={spotReviews}
             display={activeState.display}
             cruiseKnots={activeState.vessel.cruiseKnots}
             fuelLph={activeState.vessel.fuelLph}
@@ -1209,6 +1441,8 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
             onPickSpotCoord={(lat, lon) => setPendingSpotCoord({ lat, lon })}
             onSaveDiscoveredSpot={spot => void handleSaveCustomSpot(spot)}
             onDeleteCustomSpot={id => void handleDeleteCustomSpot(id)}
+            onSetSpotReview={(spotId, status, note) => void handleSetSpotReview(spotId, status, note)}
+            onClearSpotReview={spotId => void handleClearSpotReview(spotId)}
             onDiscoveredSpots={(spots, text) => {
               setDiscoveredSpots(spots);
               setStatusMsg(text);
@@ -1412,6 +1646,7 @@ export default function App({ app, runtime = DEFAULT_LOCAL_RUNTIME }: AppProps) 
                 extraSpots={[...customSpots, ...discoveredSpots]}
                 aiEnabled={runtime.aiEnabled}
                 onOpenDownloadLocal={() => setDownloadModalOpen(true)}
+                spotReviews={spotReviews}
                 previewProposal={previewProposal}
                 onPreviewProposal={setPreviewProposal}
                 onCommitRouteProposal={handleCommitAiRoute}

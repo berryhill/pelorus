@@ -76,6 +76,25 @@ describe("Pelorus workbench UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText("Cartagena — Club Náutico de Veleros")).toBeInTheDocument();
 
+    // Filter to L1 Verified spots and verify external source links + field verification workflow
+    fireEvent.click(screen.getByRole("button", { name: /^L1 \(/i }));
+    expect(screen.getByText("Cartagena — Club Náutico de Veleros")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /NoForeignland/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Google Maps/i }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /Club Náutico Cartagena Official/i })).toHaveAttribute(
+      "href",
+      "https://www.clubnauticocartagena.com/",
+    );
+
+    // Log a personal field verification note on the first visible spot and confirm it promotes to ★ (1)
+    fireEvent.click(screen.getAllByRole("button", { name: "✓ Verify" })[0]);
+    fireEvent.change(screen.getByLabelText("Field verification note"), {
+      target: { value: "Good holding & dinghy dock" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Verified" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^★ \(1\)$/i }));
+    expect(await screen.findByText(/Good holding & dinghy dock/i)).toBeInTheDocument();
+
     // Toggle Allen Coral Atlas 5m Reef/Sand overlay chip and verify benthic legend renders
     expect(screen.queryByTestId("benthic-legend")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reef/Sand" }));
@@ -87,5 +106,5 @@ describe("Pelorus workbench UI", () => {
     expect(screen.queryByText("Jump to Panama · CR · CO")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Exit Focus" }));
     expect(screen.getByText("Jump to Panama · CR · CO")).toBeInTheDocument();
-  });
+  }, 30_000);
 });
