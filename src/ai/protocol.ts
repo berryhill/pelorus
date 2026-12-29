@@ -3,7 +3,7 @@
  * modeled directly after Piton's propose -> preview -> human-approved commit protocol.
  */
 
-import { PANAMA_SPOTS } from "../chart/panama";
+import { PANAMA_SPOTS, type PanamaSpot, type SpotCategory } from "../chart/panama";
 import {
   DEFAULT_VESSEL_PROFILE,
   type HazardPin,
@@ -37,6 +37,13 @@ export interface AddHazardsAction {
   readonly hazards: readonly HazardPin[];
 }
 
+export interface AddSpotsAction {
+  readonly action: "add_spots";
+  readonly title: string;
+  readonly rationale: string;
+  readonly spots: readonly PanamaSpot[];
+}
+
 export interface FlyToAction {
   readonly action: "fly_to";
   readonly title: string;
@@ -45,7 +52,7 @@ export interface FlyToAction {
   readonly zoom: number;
 }
 
-export type PelorusAiAction = ProposeRouteAction | AddHazardsAction | FlyToAction;
+export type PelorusAiAction = ProposeRouteAction | AddHazardsAction | AddSpotsAction | FlyToAction;
 
 export interface ParsedAiResponse {
   readonly cleanMarkdown: string;
@@ -158,6 +165,34 @@ export function parsePelorusAiResponse(markdown: string): ParsedAiResponse {
           if (hazards.length > 0) {
             actions.push({ action: "add_hazards", title, rationale, hazards });
           }
+        } else if (parsed.action === "add_spots" && Array.isArray(parsed.spots)) {
+          const spots: PanamaSpot[] = [];
+          parsed.spots.forEach((item, idx) => {
+            if (!item || typeof item !== "object") return;
+            const o = item as Record<string, unknown>;
+            const lat = finiteIn(o.lat, -85, 85);
+            const lon = finiteIn(o.lon, -180, 180);
+            if (lat === null || lon === null) return;
+            const cat: SpotCategory =
+              o.category === "launch" || o.category === "marina" || o.category === "anchorage"
+                ? o.category
+                : "anchorage";
+            spots.push({
+              id: makeId("spot"),
+              name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 80) : `AI Spot ${idx + 1}`,
+              region: typeof o.region === "string" && o.region.trim() ? o.region.trim().slice(0, 40) : "San Blas",
+              coast: lat >= 9.05 ? "Caribbean" : "Pacific",
+              category: cat,
+              source: "user",
+              lat: Number(lat.toFixed(6)),
+              lon: Number(lon.toFixed(6)),
+              depthHint: typeof o.depthHint === "string" && o.depthHint.trim() ? o.depthHint.trim().slice(0, 60) : "Verify depth visually",
+              notes: typeof o.notes === "string" && o.notes.trim() ? o.notes.trim().slice(0, 260) : "Suggested by Pelorus AI — verify visually on satellite.",
+            });
+          });
+          if (spots.length > 0) {
+            actions.push({ action: "add_spots", title, rationale, spots });
+          }
         } else if (parsed.action === "fly_to") {
           const lat = finiteIn(parsed.lat, -85, 85);
           const lon = finiteIn(parsed.lon, -180, 180);
@@ -186,6 +221,7 @@ export function buildPelorusSystemPrompt(params: {
   readonly revisionId: string | null;
   readonly state: VoyageStateSpec;
   readonly liveWeather?: readonly PointMarineWeather[];
+  readonly extraSpots?: readonly PanamaSpot[];
 }): string {
   const summary = computeRouteSummary(
     params.state.waypoints,
@@ -216,7 +252,8 @@ export function buildPelorusSystemPrompt(params: {
           .join("\n")
       : "  (not yet fetched for active route; user can click 'Check Route' or inspect live map vectors)";
 
-  const catalogText = PANAMA_SPOTS.map(s => {
+  const allKnownSpots = [...PANAMA_SPOTS, ...(params.extraSpots ?? []).slice(0, 40)];
+  const catalogText = allKnownSpots.map(s => {
     const extra =
       s.category === "launch"
         ? `surface=${s.launchSurface ?? "ramp"}, tide=${s.tideWindow ?? "mid-to-high"}, access=${s.vehicleNote ?? ""}`
@@ -268,7 +305,8 @@ Supported \`\`\`pelorus-action\`\`\` JSON formats:
 }
 \`\`\`
 2) Mark hazards only: \`{ "action": "add_hazards", "title": "...", "rationale": "...", "hazards": [...] }\`
-3) Jump chart camera: \`{ "action": "fly_to", "title": "...", "lat": 9.578, "lon": -78.726, "zoom": 11.5 }\`
+3) Suggest anchorages or boat launches to save on map: \`{ "action": "add_spots", "title": "...", "rationale": "...", "spots": [{ "name": "...", "category": "anchorage"|"launch"|"marina", "region": "San Blas", "lat": 9.55, "lon": -78.85, "depthHint": "4-8m sand", "notes": "..." }] }\`
+4) Jump chart camera: \`{ "action": "fly_to", "title": "...", "lat": 9.578, "lon": -78.726, "zoom": 11.5 }\`
 
 Keep replies tight, actionable, and mariner-focused (no fluff).`;
 }

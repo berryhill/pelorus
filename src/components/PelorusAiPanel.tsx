@@ -9,10 +9,12 @@ import {
   buildPelorusSystemPrompt,
   parsePelorusAiResponse,
   type AddHazardsAction,
+  type AddSpotsAction,
   type FlyToAction,
   type PelorusAiAction,
   type ProposeRouteAction,
 } from "../ai/protocol";
+import type { PanamaSpot } from "../chart/panama";
 import type { VoyageStateSpec } from "../chart/source";
 import type { PointMarineWeather } from "../chart/weather";
 import { computeRouteSummary, formatDurationHours, makeId } from "../domain";
@@ -22,10 +24,12 @@ export interface PelorusAiPanelProps {
   readonly revisionId: string | null;
   readonly state: VoyageStateSpec;
   readonly liveWeather: readonly PointMarineWeather[];
+  readonly extraSpots: readonly PanamaSpot[];
   readonly previewProposal: ProposeRouteAction | null;
   readonly onPreviewProposal: (proposal: ProposeRouteAction | null) => void;
   readonly onCommitRouteProposal: (proposal: ProposeRouteAction, asNewVoyage: boolean) => Promise<void>;
   readonly onCommitHazardsProposal: (proposal: AddHazardsAction) => Promise<void>;
+  readonly onCommitSpotsProposal: (proposal: AddSpotsAction) => Promise<void>;
   readonly onFlyTo: (action: FlyToAction) => void;
 }
 
@@ -38,9 +42,9 @@ interface ChatTurn {
 }
 
 const QUICK_PROMPTS = [
-  "Best boat launch ramp near Azuero for a 24ft center console?",
   "Plan a safe launch-to-anchorage route from Puerto Mutis to Bahía Damas (Coiba)",
-  "Plan a San Blas route from Linton Bay to Cayos Holandeses with reef warnings",
+  "Find sheltered San Blas anchorages for 18kn NE trade winds and pin them",
+  "Plan a San Blas island-hopping route from Porvenir through Lemon Cays, Chichime & Holandeses",
   "Review my current route for wind, current drift & Pacific tide risks",
 ];
 
@@ -49,10 +53,12 @@ export default function PelorusAiPanel({
   revisionId,
   state,
   liveWeather,
+  extraSpots,
   previewProposal,
   onPreviewProposal,
   onCommitRouteProposal,
   onCommitHazardsProposal,
+  onCommitSpotsProposal,
   onFlyTo,
 }: PelorusAiPanelProps) {
   const [harnesses, setHarnesses] = useState<readonly AiHarnessInfo[]>([]);
@@ -146,6 +152,7 @@ export default function PelorusAiPanel({
       revisionId,
       state,
       liveWeather,
+      extraSpots,
     });
 
     try {
@@ -168,7 +175,6 @@ export default function PelorusAiPanel({
         prev.map(t => (t.id === assistantId ? { ...t, content: fullReply || t.content, streaming: false } : t)),
       );
 
-      // Auto-preview the first route proposal on the map so the user immediately sees the ghost route!
       const parsed = parsePelorusAiResponse(fullReply);
       const firstRoute = parsed.actions.find((a): a is ProposeRouteAction => a.action === "propose_route");
       if (firstRoute) {
@@ -280,6 +286,39 @@ export default function PelorusAiPanel({
       );
     }
 
+    if (action.action === "add_spots") {
+      return (
+        <div key={key} className="ai-proposal-card">
+          <div className="ai-prop-head">
+            <span className="ai-prop-badge spots">SPOTS PROPOSAL</span>
+            <code>{action.spots.length} spot(s)</code>
+          </div>
+          <strong>{action.title}</strong>
+          {action.rationale && <p>{action.rationale}</p>}
+          <ol className="ai-prop-wps">
+            {action.spots.map((s, idx) => (
+              <li key={s.id}>
+                <span>{idx + 1}.</span> {s.name} <small>({s.category} · {s.depthHint})</small>
+              </li>
+            ))}
+          </ol>
+          <div className="ai-prop-actions">
+            <button
+              type="button"
+              className="compact-btn primary"
+              disabled={committed}
+              onClick={async () => {
+                await onCommitSpotsProposal(action);
+                setCommittedActionKeys(prev => ({ ...prev, [key]: true }));
+              }}
+            >
+              {committed ? "Saved to My Spots ✓" : "Save to My Spots"}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div key={key} className="ai-proposal-card">
         <div className="ai-prop-head">
@@ -302,8 +341,8 @@ export default function PelorusAiPanel({
         <div className="ai-harness-top">
           <span className={`ai-live-dot ${activeHarnessInfo?.available ? "on" : "off"}`} />
           <strong>Pelorus AI</strong>
-          <small className="ai-context-chip" title="Frozen voyage, 30 Panama spots & live weather attached each turn">
-            {state.waypoints.length} wps · {liveWeather.length > 0 ? "wx live" : "30 spots"}
+          <small className="ai-context-chip" title="Frozen voyage, Panama spots & live weather attached each turn">
+            {state.waypoints.length} wps · {liveWeather.length > 0 ? "wx live" : `${43 + extraSpots.length} spots`}
           </small>
           {turns.length > 0 && (
             <button
@@ -360,8 +399,8 @@ export default function PelorusAiPanel({
         {turns.length === 0 ? (
           <div className="ai-empty">
             <p>
-              Ask <strong>Pelorus AI</strong> about Panama boat ramps, anchorages, tide windows, or have it plot a
-              water-safe route you can preview on the chart before committing.
+              Ask <strong>Pelorus AI</strong> about Panama boat ramps, San Blas anchorages, tide windows, or have it
+              plot a water-safe route you can preview on the chart before committing.
             </p>
             <div className="ai-quick-prompts">
               {QUICK_PROMPTS.map(prompt => (
@@ -418,7 +457,7 @@ export default function PelorusAiPanel({
         <textarea
           rows={2}
           value={draft}
-          placeholder="Ask Pelorus AI to plan a route, check a ramp, or inspect swells…"
+          placeholder="Ask Pelorus AI to plan a route, check a ramp, or find San Blas anchorages…"
           onChange={e => setDraft(e.target.value)}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey) {

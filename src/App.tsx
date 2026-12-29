@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AddHazardsAction, FlyToAction, ProposeRouteAction } from "./ai/protocol";
+import type { AddHazardsAction, AddSpotsAction, FlyToAction, ProposeRouteAction } from "./ai/protocol";
 import {
   exportFloatPlanCsv,
+  exportSpotsGpx,
   exportVoyageGeoJson,
   exportVoyageGpx,
   exportVoyageKml,
   parseImportedRouteFile,
+  parseSpotsPackFile,
   triggerTextDownload,
 } from "./chart/io";
-import { PANAMA_REGIONS, PANAMA_SPOTS, STARTER_VOYAGES, type SpotCategory } from "./chart/panama";
+import { PANAMA_REGIONS, PANAMA_SPOTS, STARTER_VOYAGES, type PanamaSpot, type SpotCategory } from "./chart/panama";
 import { currentRevisionOf, currentStateOf } from "./chart/revisions";
 import {
   DEFAULT_CHART_DISPLAY,
@@ -20,6 +22,7 @@ import {
   type WaypointKind,
 } from "./chart/source";
 import type { PointMarineWeather } from "./chart/weather";
+import AddSpotModal from "./components/AddSpotModal";
 import ChartViewport, { type ChartToolMode, type FlyToRequest } from "./components/ChartViewport";
 import OfflineCacheModal from "./components/OfflineCacheModal";
 import PelorusAiPanel from "./components/PelorusAiPanel";
@@ -32,8 +35,10 @@ import {
   makeId,
   PELORUS_SAFETY_TRUTH,
   sanitizeSlug,
+  type LatLon,
 } from "./domain";
 import { getTileCacheStats, type TileCacheStats } from "./storage/blobStore";
+import { loadCustomSpots, saveCustomSpots } from "./storage/customSpots";
 import type { VoyageWorkspaceSnapshot } from "./storage/repository";
 import type { VoyageApplication } from "./workspace";
 
@@ -50,8 +55,12 @@ export default function App({ app }: AppProps) {
   const [rightOpen, setRightOpen] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
   const [leftTab, setLeftTab] = useState<"voyages" | "spots">("voyages");
-  const [spotFilter, setSpotFilter] = useState<"all" | SpotCategory>("all");
+  const [spotFilter, setSpotFilter] = useState<"all" | SpotCategory | "user" | "osm">("all");
   const [spotQuery, setSpotQuery] = useState("");
+  const [customSpots, setCustomSpots] = useState<readonly PanamaSpot[]>([]);
+  const [discoveredSpots, setDiscoveredSpots] = useState<readonly PanamaSpot[]>([]);
+  const [pendingSpotCoord, setPendingSpotCoord] = useState<LatLon | null>(null);
+  const [scanTrigger, setScanTrigger] = useState(0);
   const [rightTab, setRightTab] = useState<"route" | "ai" | "vessel" | "history">("route");
   const [liveWeather, setLiveWeather] = useState<readonly PointMarineWeather[]>([]);
   const [previewProposal, setPreviewProposal] = useState<ProposeRouteAction | null>(null);
@@ -62,9 +71,10 @@ export default function App({ app }: AppProps) {
   const [cacheModalOpen, setCacheModalOpen] = useState(false);
   const [cacheStats, setCacheStats] = useState<TileCacheStats>({ count: 0, totalBytes: 0 });
   const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
-  const [statusMsg, setStatusMsg] = useState<string>("Click anywhere on the chart to drop waypoints · Drag markers to bend around reefs");
+  const [statusMsg, setStatusMsg] = useState<string>("Click anywhere on the chart to drop waypoints · Press S to save custom spots · Click ⌖ Scan Area for live OSM ramps");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const spotsImportRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => app.subscribe(setSnapshot), [app]);
 
@@ -74,6 +84,7 @@ export default function App({ app }: AppProps) {
 
   useEffect(() => {
     refreshCacheStats();
+    void loadCustomSpots().then(setCustomSpots);
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);
@@ -167,15 +178,71 @@ export default function App({ app }: AppProps) {
     [activeState, commitNextState],
   );
 
+  const allSpots = useMemo<readonly PanamaSpot[]>(
+    () => [...customSpots, ...PANAMA_SPOTS, ...discoveredSpots],
+    [customSpots, discoveredSpots],
+  );
+
+  const handleSaveCustomSpot = useCallback(async (spot: PanamaSpot) => {
+    const next = await saveCustomSpots([{ ...spot, source: "user" }, ...customSpots]);
+    setCustomSpots(next);
+    setDiscoveredSpots(prev => prev.filter(s => s.id !== spot.id));
+    setPendingSpotCoord(null);
+    setStatusMsg(`Saved custom ${spot.category}: ${spot.name}`);
+  }, [customSpots]);
+
+  const handleDeleteCustomSpot = useCallback(async (id: string) => {
+    const next = await saveCustomSpots(customSpots.filter(s => s.id !== id));
+    setCustomSpots(next);
+    setStatusMsg("Removed custom spot");
+  }, [customSpots]);
+
+  const handleImportSpotsPack = useCallback(async (files: FileList) => {
+    setErrorMsg(null);
+    const imported: PanamaSpot[] = [];
+    for (const file of Array.from(files)) {
+      try {
+        const text = await file.text();
+        imported.push(...parseSpotsPackFile(file.name, text));
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : `Failed importing spots from ${file.name}`);
+      }
+    }
+    if (imported.length > 0) {
+      const next = await saveCustomSpots([...imported, ...customSpots]);
+      setCustomSpots(next);
+      setSpotFilter("user");
+      setStatusMsg(`Imported ${imported.length} anchorages/launches into My Spots`);
+    }
+  }, [customSpots]);
+
+  const handleCommitAiSpots = useCallback(
+    async (proposal: AddSpotsAction) => {
+      const next = await saveCustomSpots([...proposal.spots, ...customSpots]);
+      setCustomSpots(next);
+      setLeftTab("spots");
+      setSpotFilter("user");
+      setStatusMsg(`Saved ${proposal.spots.length} Pelorus AI spot(s) to My Spots`);
+    },
+    [customSpots],
+  );
+
   const filteredSpots = useMemo(() => {
     const q = spotQuery.trim().toLowerCase();
-    return PANAMA_SPOTS.filter(s => {
-      if (spotFilter !== "all" && s.category !== spotFilter) return false;
+    return allSpots.filter(s => {
+      if (spotFilter === "user" && s.source !== "user") return false;
+      else if (spotFilter === "osm" && s.source !== "osm") return false;
+      else if (
+        (spotFilter === "launch" || spotFilter === "anchorage" || spotFilter === "marina") &&
+        s.category !== spotFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
       const hay = `${s.name} ${s.region} ${s.coast} ${s.notes} ${s.launchSurface ?? ""} ${s.vehicleNote ?? ""} ${s.holding ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [spotFilter, spotQuery]);
+  }, [allSpots, spotFilter, spotQuery]);
 
   const handleMoveWaypoint = useCallback(
     (id: string, lat: number, lon: number) => {
@@ -352,6 +419,7 @@ export default function App({ app }: AppProps) {
       }
       const k = e.key.toLowerCase();
       if (k === "p") setTool("plot");
+      else if (k === "s") setTool("spot");
       else if (k === "v") setTool("pan");
       else if (k === "h") setTool("hazard");
       else if (k === "m") setTool("measure");
@@ -570,36 +638,96 @@ export default function App({ app }: AppProps) {
                 className={leftTab === "spots" ? "active" : ""}
                 onClick={() => setLeftTab("spots")}
               >
-                Launches &amp; Spots ({PANAMA_SPOTS.length})
+                Launches &amp; Spots ({allSpots.length})
               </button>
             </div>
 
             {leftTab === "spots" ? (
               <div className="rail-scroll">
                 <section className="panel-section">
+                  <div className="spot-toolbar">
+                    <button
+                      type="button"
+                      className="compact-btn accent"
+                      onClick={() => setScanTrigger(n => n + 1)}
+                      title="Query live OpenStreetMap / OpenSeaMap for boat ramps, anchorages & marinas in current map view"
+                    >
+                      ⌖ Scan Area (OSM)
+                    </button>
+                    <button
+                      type="button"
+                      className="compact-btn primary"
+                      onClick={() => setTool("spot")}
+                      title="Click map to pin a custom anchorage or boat ramp (S)"
+                    >
+                      + Drop Spot
+                    </button>
+                  </div>
+                  <div className="spot-toolbar">
+                    <button
+                      type="button"
+                      className="compact-btn"
+                      onClick={() => spotsImportRef.current?.click()}
+                      title="Import community GPX / KML / GeoJSON anchorage pack into My Spots"
+                    >
+                      Import GPX Pack
+                    </button>
+                    <button
+                      type="button"
+                      className="compact-btn"
+                      disabled={customSpots.length === 0}
+                      onClick={() =>
+                        triggerTextDownload("pelorus-my-spots.gpx", exportSpotsGpx(customSpots), "application/gpx+xml")
+                      }
+                      title="Export My Spots as GPX waypoints"
+                    >
+                      Export ({customSpots.length})
+                    </button>
+                    <input
+                      ref={spotsImportRef}
+                      type="file"
+                      accept=".gpx,.kml,.geojson,.json"
+                      multiple
+                      hidden
+                      onChange={e => {
+                        if (e.target.files) void handleImportSpotsPack(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
                   <input
                     type="search"
                     className="spot-search-input"
-                    placeholder="Search Azuero, ramp, 4x4, Coiba, San Blas…"
+                    placeholder="Search San Blas, Azuero, ramp, 4x4, Coiba…"
                     value={spotQuery}
                     onChange={e => setSpotQuery(e.target.value)}
                     aria-label="Search Panama launches and anchorages"
                   />
-                  <div className="spot-filter-bar">
-                    {(["all", "launch", "anchorage", "marina"] as const).map(cat => (
+                  <div className="spot-filter-bar spot-filter-6">
+                    {(["all", "launch", "anchorage", "marina", "user", "osm"] as const).map(cat => (
                       <button
                         key={cat}
                         type="button"
                         className={spotFilter === cat ? "active" : ""}
                         onClick={() => setSpotFilter(cat)}
                       >
-                        {cat === "all" ? "All" : cat === "launch" ? "Ramps" : cat === "anchorage" ? "Anchors" : "Marinas"}
+                        {cat === "all"
+                          ? "All"
+                          : cat === "launch"
+                            ? "Ramps"
+                            : cat === "anchorage"
+                              ? "Anchors"
+                              : cat === "marina"
+                                ? "Marinas"
+                                : cat === "user"
+                                  ? `Mine (${customSpots.length})`
+                                  : `OSM (${discoveredSpots.length})`}
                       </button>
                     ))}
                   </div>
                   <div className="spot-list">
                     {filteredSpots.map(spot => (
-                      <div key={spot.id} className="spot-card">
+                      <div key={spot.id} className={`spot-card${spot.source ? ` src-${spot.source}` : ""}`}>
                         <div
                           className="spot-card-head"
                           onClick={() => setFlyTo({ id: Date.now(), center: [spot.lon, spot.lat], zoom: 12.8 })}
@@ -609,6 +737,7 @@ export default function App({ app }: AppProps) {
                             {spot.category === "launch"
                               ? (spot.launchSurface ?? "launch").replace("-", " ")
                               : spot.category}
+                            {spot.source === "osm" ? " · OSM" : spot.source === "user" ? " · ★" : ""}
                           </span>
                           <small className={`coast-tag coast-${spot.coast.toLowerCase()}`}>{spot.region}</small>
                         </div>
@@ -644,10 +773,30 @@ export default function App({ app }: AppProps) {
                             + Add Stop
                           </button>
                         </div>
+                        {spot.source === "osm" && (
+                          <button
+                            type="button"
+                            className="compact-btn"
+                            onClick={() => void handleSaveCustomSpot(spot)}
+                          >
+                            ★ Save to My Spots
+                          </button>
+                        )}
+                        {spot.source === "user" && (
+                          <button
+                            type="button"
+                            className="compact-btn danger"
+                            onClick={() => void handleDeleteCustomSpot(spot.id)}
+                          >
+                            Delete Saved Spot
+                          </button>
+                        )}
                       </div>
                     ))}
                     {filteredSpots.length === 0 && (
-                      <div className="empty-box">No Panama launches or anchorages match "{spotQuery}".</div>
+                      <div className="empty-box">
+                        No spots match. Try clicking <strong>⌖ Scan Area (OSM)</strong> or <strong>+ Drop Spot</strong>.
+                      </div>
                     )}
                   </div>
                 </section>
@@ -898,6 +1047,7 @@ export default function App({ app }: AppProps) {
           <ChartViewport
             waypoints={activeState.waypoints}
             hazards={activeState.hazards}
+            allSpots={allSpots}
             display={activeState.display}
             cruiseKnots={activeState.vessel.cruiseKnots}
             fuelLph={activeState.vessel.fuelLph}
@@ -905,6 +1055,7 @@ export default function App({ app }: AppProps) {
             selectedWaypointId={selectedWpId}
             flyTo={flyTo}
             fitTrigger={fitTrigger}
+            scanTrigger={scanTrigger}
             previewProposal={previewProposal}
             onCommitPreviewProposal={() => {
               if (previewProposal) void handleCommitAiRoute(previewProposal, false);
@@ -919,6 +1070,18 @@ export default function App({ app }: AppProps) {
             onSelectWaypoint={setSelectedWpId}
             onAddHazard={handleAddHazard}
             onDeleteHazard={handleDeleteHazard}
+            onPickSpotCoord={(lat, lon) => setPendingSpotCoord({ lat, lon })}
+            onSaveDiscoveredSpot={spot => void handleSaveCustomSpot(spot)}
+            onDeleteCustomSpot={id => void handleDeleteCustomSpot(id)}
+            onDiscoveredSpots={(spots, text) => {
+              setDiscoveredSpots(spots);
+              setStatusMsg(text);
+              if (spots.length > 0) {
+                setLeftOpen(true);
+                setLeftTab("spots");
+                setSpotFilter("osm");
+              }
+            }}
             onDropFiles={files => void handleImportFiles(files)}
           />
         </main>
@@ -1110,10 +1273,12 @@ export default function App({ app }: AppProps) {
                 revisionId={activeRevision?.revisionId ?? null}
                 state={activeState}
                 liveWeather={liveWeather}
+                extraSpots={[...customSpots, ...discoveredSpots]}
                 previewProposal={previewProposal}
                 onPreviewProposal={setPreviewProposal}
                 onCommitRouteProposal={handleCommitAiRoute}
                 onCommitHazardsProposal={handleCommitAiHazards}
+                onCommitSpotsProposal={handleCommitAiSpots}
                 onFlyTo={handleAiFlyTo}
               />
             )}
@@ -1286,6 +1451,12 @@ export default function App({ app }: AppProps) {
         waypoints={activeState.waypoints}
         onClose={() => setCacheModalOpen(false)}
         onCacheUpdated={refreshCacheStats}
+      />
+
+      <AddSpotModal
+        coord={pendingSpotCoord}
+        onClose={() => setPendingSpotCoord(null)}
+        onSave={spot => void handleSaveCustomSpot(spot)}
       />
     </div>
   );

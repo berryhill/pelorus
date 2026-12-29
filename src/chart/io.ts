@@ -12,6 +12,7 @@ import {
   makeId,
   PELORUS_SAFETY_TRUTH,
 } from "../domain";
+import type { PanamaSpot, SpotCategory } from "./panama";
 import type { HazardPin, RouteWaypoint, VoyageStateSpec, WaypointKind } from "./source";
 
 function escapeXml(text: string): string {
@@ -377,6 +378,46 @@ export function parseImportedRouteFile(filename: string, content: string): Impor
     throw new Error("No GPX <rtept>, <trkpt>, or <wpt> coordinates found");
   }
   return { name: routeName, waypoints: waypoints.slice(0, 500), hazards: [] };
+}
+
+export function exportSpotsGpx(spots: readonly PanamaSpot[]): string {
+  const now = new Date().toISOString();
+  const wpts = spots.map(s => {
+    const desc = [s.depthHint, s.launchSurface, s.holding, s.notes].filter(Boolean).join(" · ");
+    return `  <wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}"><name>${escapeXml(s.name)}</name><sym>${escapeXml(s.category)}</sym><desc>${escapeXml(desc)}</desc></wpt>`;
+  });
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<gpx version="1.1" creator="Pelorus Saved Anchorages & Launches" xmlns="http://www.topografix.com/GPX/1/1">`,
+    `  <metadata><name>Pelorus Custom Panama Anchorages &amp; Launches</name><time>${now}</time></metadata>`,
+    ...wpts,
+    `</gpx>`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * Parses a community GPX / KML / GeoJSON anchorage or boat-launch pack into reusable PanamaSpot entries.
+ */
+export function parseSpotsPackFile(filename: string, content: string): readonly PanamaSpot[] {
+  const parsed = parseImportedRouteFile(filename, content);
+  return parsed.waypoints.map(wp => {
+    const category: SpotCategory =
+      wp.kind === "launch" ? "launch" : wp.kind === "marina" ? "marina" : "anchorage";
+    const coast: PanamaSpot["coast"] = wp.lat >= 9.05 ? "Caribbean" : "Pacific";
+    return {
+      id: makeId("spot"),
+      name: wp.name,
+      region: "Imported GPX",
+      coast,
+      category,
+      source: "user",
+      lat: wp.lat,
+      lon: wp.lon,
+      depthHint: "Imported waypoint (verify visually)",
+      notes: wp.notes || `Imported from ${filename}`,
+    };
+  });
 }
 
 export function triggerTextDownload(filename: string, content: string, mime = "text/plain;charset=utf-8"): void {

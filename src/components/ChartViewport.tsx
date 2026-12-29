@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { ProposeRouteAction } from "../ai/protocol";
-import { PANAMA_DEFAULT_VIEW, PANAMA_SPOTS, type PanamaSpot } from "../chart/panama";
+import { scanAreaMarineSpots } from "../chart/discover";
+import { PANAMA_DEFAULT_VIEW, type PanamaSpot } from "../chart/panama";
 import type { ChartDisplaySettings, HazardPin, RouteWaypoint } from "../chart/source";
 import { ensurePelorusTileProtocol, TILE_SOURCES } from "../chart/tileCache";
 import {
@@ -24,7 +25,7 @@ import {
   type LatLon,
 } from "../domain";
 
-export type ChartToolMode = "plot" | "hazard" | "pan" | "measure";
+export type ChartToolMode = "plot" | "spot" | "hazard" | "pan" | "measure";
 
 export interface FlyToRequest {
   readonly id: number;
@@ -35,6 +36,7 @@ export interface FlyToRequest {
 export interface ChartViewportProps {
   readonly waypoints: readonly RouteWaypoint[];
   readonly hazards: readonly HazardPin[];
+  readonly allSpots: readonly PanamaSpot[];
   readonly display: ChartDisplaySettings;
   readonly cruiseKnots: number;
   readonly fuelLph: number;
@@ -42,6 +44,7 @@ export interface ChartViewportProps {
   readonly selectedWaypointId: string | null;
   readonly flyTo: FlyToRequest | null;
   readonly fitTrigger: number;
+  readonly scanTrigger: number;
   readonly previewProposal: ProposeRouteAction | null;
   readonly onCommitPreviewProposal: () => void;
   readonly onDismissPreviewProposal: () => void;
@@ -54,6 +57,10 @@ export interface ChartViewportProps {
   readonly onSelectWaypoint: (id: string | null) => void;
   readonly onAddHazard: (lat: number, lon: number) => void;
   readonly onDeleteHazard: (id: string) => void;
+  readonly onPickSpotCoord: (lat: number, lon: number) => void;
+  readonly onSaveDiscoveredSpot: (spot: PanamaSpot) => void;
+  readonly onDeleteCustomSpot: (id: string) => void;
+  readonly onDiscoveredSpots: (spots: readonly PanamaSpot[], statusText: string) => void;
   readonly onDropFiles: (files: FileList) => void;
 }
 
@@ -252,6 +259,7 @@ export default function ChartViewport(props: ChartViewportProps) {
   const [marineLoading, setMarineLoading] = useState(false);
   const [marineError, setMarineError] = useState<string | null>(null);
   const [forecastHour, setForecastHour] = useState(0);
+  const [scanLoading, setScanLoading] = useState(false);
 
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -354,6 +362,8 @@ export default function ChartViewport(props: ChartViewportProps) {
       const lon = Number(ev.lngLat.lng.toFixed(6));
       if (p.tool === "plot") {
         p.onAddWaypoint(lat, lon);
+      } else if (p.tool === "spot") {
+        p.onPickSpotCoord(lat, lon);
       } else if (p.tool === "hazard") {
         p.onAddHazard(lat, lon);
       } else if (p.tool === "measure") {
@@ -382,7 +392,7 @@ export default function ChartViewport(props: ChartViewportProps) {
     const map = mapRef.current;
     if (!map) return;
     const canvas = map.getCanvas();
-    if (props.tool === "plot" || props.tool === "hazard" || props.tool === "measure") {
+    if (props.tool === "plot" || props.tool === "spot" || props.tool === "hazard" || props.tool === "measure") {
       canvas.style.cursor = "crosshair";
     } else {
       canvas.style.cursor = "";
@@ -678,14 +688,50 @@ export default function ChartViewport(props: ChartViewportProps) {
     }
   }, [props.hazards]);
 
-  // Curated Panama boat launches, marinas & anchorages layer
+  // Live OSM / OpenSeaMap Overpass Area Scanner triggered by toolbar or sidebar button
+  const runOverpassScan = useCallback(async () => {
+    const map = mapRef.current;
+    if (!map) return;
+    setScanLoading(true);
+    try {
+      const b = map.getBounds();
+      const discovered = await scanAreaMarineSpots(
+        { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() },
+        propsRef.current.allSpots.filter(s => s.source !== "osm"),
+      );
+      const ramps = discovered.filter(s => s.category === "launch").length;
+      const anchors = discovered.filter(s => s.category === "anchorage").length;
+      const marinas = discovered.filter(s => s.category === "marina").length;
+      propsRef.current.onDiscoveredSpots(
+        discovered,
+        discovered.length > 0
+          ? `OSM/OpenSeaMap scan found ${discovered.length} spots (${ramps} ramps, ${anchors} anchorages, ${marinas} marinas)`
+          : "No additional OSM/OpenSeaMap spots found in this view — zoom out or drop a custom spot (+ Spot)",
+      );
+    } catch (err) {
+      propsRef.current.onDiscoveredSpots(
+        [],
+        `Overpass scan failed: ${err instanceof Error ? err.message : "network error"}`,
+      );
+    } finally {
+      setScanLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (props.scanTrigger > 0) {
+      void runOverpassScan();
+    }
+  }, [props.scanTrigger, runOverpassScan]);
+
+  // Curated + User-Saved + Live OSM boat launches, marinas & anchorages layer
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     anchorageMarkersRef.current.forEach(m => m.remove());
     anchorageMarkersRef.current = [];
 
-    const visibleSpots = PANAMA_SPOTS.filter(spot =>
+    const visibleSpots = props.allSpots.filter(spot =>
       spot.category === "launch" ? props.display.showLaunches : props.display.showAnchorages,
     );
 
@@ -699,20 +745,22 @@ export default function ChartViewport(props: ChartViewportProps) {
 
     for (const spot of visibleSpots) {
       const el = document.createElement("div");
-      el.className = `spot-marker cat-${spot.category}`;
+      const srcClass = spot.source ? ` src-${spot.source}` : "";
+      el.className = `spot-marker cat-${spot.category}${srcClass}`;
       el.textContent = spot.category === "launch" ? "R" : spot.category === "marina" ? "M" : "⚓";
-      el.title = `${spot.name} (${spot.category.toUpperCase()} · ${spot.depthHint})`;
+      el.title = `${spot.name} (${spot.category.toUpperCase()}${spot.source === "osm" ? " · OSM LIVE" : spot.source === "user" ? " · SAVED" : ""} · ${spot.depthHint})`;
 
       const popupNode = document.createElement("div");
       popupNode.className = "chart-popup";
       const badge = document.createElement("span");
       badge.className = `spot-cat-badge cat-${spot.category}`;
+      const srcTag = spot.source === "osm" ? " · OSM LIVE" : spot.source === "user" ? " · MY SPOT" : "";
       badge.textContent =
         spot.category === "launch"
-          ? `BOAT LAUNCH · ${(spot.launchSurface ?? "ramp").replace("-", " ").toUpperCase()}`
+          ? `BOAT LAUNCH · ${(spot.launchSurface ?? "ramp").replace("-", " ").toUpperCase()}${srcTag}`
           : spot.category === "marina"
-            ? "MARINA"
-            : "ANCHORAGE";
+            ? `MARINA${srcTag}`
+            : `ANCHORAGE${srcTag}`;
       const title = document.createElement("strong");
       title.textContent = spot.name;
       const meta = document.createElement("div");
@@ -768,13 +816,29 @@ export default function ChartViewport(props: ChartViewportProps) {
       actions.append(startBtn, addBtn);
       popupNode.appendChild(actions);
 
+      if (spot.source === "osm") {
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "popup-btn secondary";
+        saveBtn.textContent = "★ Save to My Spots";
+        saveBtn.onclick = () => propsRef.current.onSaveDiscoveredSpot(spot);
+        popupNode.appendChild(saveBtn);
+      } else if (spot.source === "user") {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "popup-btn danger";
+        delBtn.textContent = "Delete Saved Spot";
+        delBtn.onclick = () => propsRef.current.onDeleteCustomSpot(spot.id);
+        popupNode.appendChild(delBtn);
+      }
+
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([spot.lon, spot.lat])
         .setPopup(new maplibregl.Popup({ offset: 14, closeButton: true }).setDOMContent(popupNode))
         .addTo(map);
       anchorageMarkersRef.current.push(marker);
     }
-  }, [props.display.showAnchorages, props.display.showLaunches]);
+  }, [props.allSpots, props.display.showAnchorages, props.display.showLaunches]);
 
   // AI Route Proposal Ghost Preview overlay on map (Piton preview-before-commit pattern)
   useEffect(() => {
@@ -946,6 +1010,14 @@ export default function ChartViewport(props: ChartViewportProps) {
         </button>
         <button
           type="button"
+          className={props.tool === "spot" ? "active spot" : ""}
+          onClick={() => props.onToolChange("spot")}
+          title="Click map to save a custom anchorage or boat launch (S)"
+        >
+          + Spot <kbd>S</kbd>
+        </button>
+        <button
+          type="button"
           className={props.tool === "pan" ? "active" : ""}
           onClick={() => props.onToolChange("pan")}
           title="Pan and inspect without placing waypoints (V)"
@@ -967,6 +1039,15 @@ export default function ChartViewport(props: ChartViewportProps) {
           title="Measure distance and magnetic bearing between 2 clicks (M)"
         >
           Ruler <kbd>M</kbd>
+        </button>
+        <button
+          type="button"
+          className="scan-area-btn"
+          disabled={scanLoading}
+          onClick={() => void runOverpassScan()}
+          title="Scan visible chart area for live OpenStreetMap / OpenSeaMap boat ramps, anchorages & marinas"
+        >
+          {scanLoading ? "Scanning…" : "⌖ Scan Area"}
         </button>
       </div>
 
