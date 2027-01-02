@@ -1,0 +1,140 @@
+{
+  "agent_id": "principal",
+  "idempotency_key": "publish-pelorus-pr-deliver-1",
+  "revision": {
+    "repository": {
+      "repository_input": "repository",
+      "allowed_repositories": ["berryhill/pelorus"],
+      "base_branch_input": "base_branch",
+      "candidate_input": "candidate",
+      "delivery_target_input": "delivery_target",
+      "writable_prefixes_input": "writable_prefixes",
+      "max_changed_paths": 16,
+      "max_proposals": 1,
+      "delivery_mode": "protected_merge",
+      "github_identity_input": "github_identity"
+    },
+    "schema_version": "aegis.loop.revision.v8",
+    "loop_id": "pelorus-pr-deliver",
+    "name": "Pelorus Deliver — PR Open, CI Watch, and Protected Auto-Merge (Zero-LLM)",
+    "revision": 1,
+    "inputs": [
+      {"id": "base_branch", "type": "string", "required": false},
+      {"id": "candidate", "type": "artifact", "required": true},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "delivery_target", "type": "string", "required": false},
+      {"id": "github_identity", "type": "string", "required": true},
+      {"id": "repository", "type": "string", "required": true},
+      {"id": "writable_prefixes", "type": "array", "required": true}
+    ],
+    "outputs": [
+      {"id": "delivery_receipt", "type": "string", "required": true}
+    ],
+    "entry_step_id": "verify_delivery_candidate",
+    "steps": [
+      {
+        "operation": {
+          "ref": "github.pr.merge.v1",
+          "authority": "github.merge",
+          "role": "merger",
+          "instructions": "Honor delivery_mode: squash-merge exact verified head SHA under protected_merge (triggering Pelorus LKE deploy), or complete at open PR under no_merge."
+        },
+        "id": "merge_or_complete",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "github.branch.push_pr.v1",
+          "authority": "github.publish",
+          "role": "publisher",
+          "instructions": "Non-force push the exact verified Pelorus candidate SHA and open the pull request."
+        },
+        "id": "push_feature_branch_pr",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "id": "stop_policy",
+        "kind": "terminal",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "failed", "output_mappings": [{"source_port": "value", "target_port": "delivery_receipt"}]},
+        "evidence_claims": []
+      },
+      {
+        "id": "terminal_success",
+        "kind": "terminal",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "succeeded", "output_mappings": [{"source_port": "value", "target_port": "delivery_receipt"}]},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "delivery-pre-push-check",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "publisher",
+          "instructions": "Confirm the verified Pelorus candidate commit passes pnpm verification before pushing to GitHub.",
+          "commands_input": "check_commands"
+        },
+        "id": "verify_delivery_candidate",
+        "kind": "gate",
+        "input_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": [
+          {
+            "claim": "verified-delivery-check",
+            "media_type": "application/json",
+            "expected_digest": "",
+            "verifier_id": "aegis.repo.check",
+            "policy_version": "repo.check.v1"
+          }
+        ]
+      },
+      {
+        "operation": {
+          "ref": "github.ci.watch.v1",
+          "authority": "github.read",
+          "role": "publisher",
+          "instructions": "Wait for exact-head SHA PR CI checks (Verify & Test) to pass on berryhill/pelorus."
+        },
+        "id": "watch_cicd",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      }
+    ],
+    "transitions": [
+      {"id": "t-ci-code", "from_step_id": "watch_cicd", "to_step_id": "stop_policy", "condition": "retryable_code", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-ci-green", "from_step_id": "watch_cicd", "to_step_id": "merge_or_complete", "condition": "green", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-ci-infra", "from_step_id": "watch_cicd", "to_step_id": "stop_policy", "condition": "policy_or_infra", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-ci-pending", "from_step_id": "watch_cicd", "to_step_id": "watch_cicd", "condition": "pending", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 10},
+      {"id": "t-merge-conflict", "from_step_id": "merge_or_complete", "to_step_id": "stop_policy", "condition": "conflict", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-merge-merged", "from_step_id": "merge_or_complete", "to_step_id": "terminal_success", "condition": "merged", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-merge-nomerge", "from_step_id": "merge_or_complete", "to_step_id": "terminal_success", "condition": "no_merge_complete", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-merge-stop", "from_step_id": "merge_or_complete", "to_step_id": "stop_policy", "condition": "policy_stop", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-push-ci", "from_step_id": "push_feature_branch_pr", "to_step_id": "watch_cicd", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-verify-push", "from_step_id": "verify_delivery_candidate", "to_step_id": "push_feature_branch_pr", "condition": "pass", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-verify-stop", "from_step_id": "verify_delivery_candidate", "to_step_id": "stop_policy", "condition": "fail", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1}
+    ],
+    "required_evidence": [
+      {"claim": "verified-delivery-check", "producer_step_id": "verify_delivery_candidate"}
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "revision": {
+    "schema_version": "aegis.trigger.revision.v1",
+    "trigger_id": "tr-pelorus-intake",
+    "name": "Pelorus GitHub Intake-Only Trigger (assignee=berryhill + intake - implement)",
+    "description": "Fires standalone pelorus-issue-intake when an open berryhill/pelorus issue is assigned to berryhill, labeled intake, and NOT labeled implement.",
+    "revision": 1,
+    "source_kind": "github_poll",
+    "connector": {
+      "schema_version": "aegis.reference.revision.v1",
+      "id": "cn-pelorus-github-poll",
+      "revision": 1,
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "entry_step_id": "receive",
+    "steps": [
+      {
+        "id": "receive",
+        "kind": "source.receive.v1",
+        "source_schema": "github.issues.v1",
+        "next_step_id": "match"
+      },
+      {
+        "id": "match",
+        "kind": "condition.match.v1",
+        "conditions": [
+          {"field": "repository", "op": "eq", "value": "berryhill/pelorus"},
+          {"field": "issue_state", "op": "eq", "value": "open"},
+          {"field": "assignees", "op": "contains", "value": "berryhill"},
+          {"field": "labels", "op": "contains", "value": "intake"},
+          {"field": "labels", "op": "not_contains", "value": "implement"}
+        ],
+        "next_step_id": "dedupe"
+      },
+      {
+        "id": "dedupe",
+        "kind": "dedupe.key.v1",
+        "dedupe_template": "pelorus-intake:{{repository}}#{{issue_number}}",
+        "next_step_id": "map"
+      },
+      {
+        "id": "map",
+        "kind": "map.outputs.v1",
+        "output_mappings": [
+          {"port_id": "github_issue_url", "type": "string", "template": "{{issue_url}}"},
+          {"port_id": "repository", "type": "string", "literal": "berryhill/pelorus"},
+          {"port_id": "base_branch", "type": "string", "literal": "main"},
+          {"port_id": "github_identity", "type": "string", "literal": "gh:silaswester"},
+          {"port_id": "context_files", "type": "array", "literal": ["package.json", "tsconfig.json", "vite.config.ts", "README.md"]},
+          {"port_id": "check_commands", "type": "array", "literal": [["pnpm", "install", "--frozen-lockfile"], ["pnpm", "typecheck"]]}
+        ]
+      }
+    ],
+    "outputs": [
+      {"id": "base_branch", "type": "string", "required": false},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "context_files", "type": "array", "required": false},
+      {"id": "github_identity", "type": "string", "required": true},
+      {"id": "github_issue_url", "type": "string", "required": true},
+      {"id": "repository", "type": "string", "required": true}
+    ]
+  }
+}

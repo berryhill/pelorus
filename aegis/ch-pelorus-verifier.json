@@ -1,0 +1,40 @@
+{
+  "revision": {
+    "schema_version": "aegis.charter.v2",
+    "charter_id": "ch-pelorus-verifier",
+    "revision": 1,
+    "name": "Pelorus — Independent Read-Only Test Verifier (Zero-LLM, Zero-Write)",
+    "description": "Independently extracts the sealed Pelorus candidate archive and runs pnpm install/typecheck/test/build with zero write, zero LLM, and zero GitHub capabilities.",
+    "owner_id": "principal",
+    "stanzas": [
+      {
+        "id": "verify-tests",
+        "name": "Independent Pelorus Read-Only Verification",
+        "enabled": true,
+        "authentication": {
+          "methods": ["ed25519-pop", "local-os"],
+          "selectors": [{"kinds": ["principal"]}],
+          "require_fresh": true,
+          "max_auth_age_seconds": 1800
+        },
+        "grant": {
+          "capabilities": [
+            "repo.allow:berryhill/pelorus",
+            "repo.check",
+            "repo.check.exec:pnpm",
+            "repo.read"
+          ],
+          "tools": [],
+          "toolsets": []
+        },
+        "workspace_policy": "read-only-snapshot",
+        "scopes": {"memory": ["ephemeral-none"], "credentials": []},
+        "session": {"maximum_lifetime_seconds": 1200, "idle_timeout_seconds": 600, "require_reauth": false, "delegation": false},
+        "information_flow": {"cross_stanza": "deny"},
+        "allowed_runtimes": [{"runtime_id": "rt-nokey-deterministic", "lanes": ["default"]}],
+        "skills_policy": "deny"
+      }
+    ]
+  },
+  "initial_lifecycle": "active"
+}

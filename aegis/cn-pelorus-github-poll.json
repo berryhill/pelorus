@@ -1,0 +1,27 @@
+{
+  "revision": {
+    "schema_version": "aegis.connector.revision.v1",
+    "connector_id": "cn-pelorus-github-poll",
+    "name": "Pelorus GitHub Issue Poller (assignee=berryhill)",
+    "description": "Closed github.poll.v1 connector polling open issues assigned to berryhill on berryhill/pelorus with explicit operational label opt-in for intake and implement triggers.",
+    "revision": 1,
+    "provider": "github.poll.v1",
+    "poll": {
+      "interval_seconds": 30,
+      "page_limit": 20,
+      "assignee_filter": "berryhill",
+      "state_filter": "open"
+    },
+    "allowed_repos": ["berryhill/pelorus"],
+    "allowed_events": ["issues"],
+    "allow_operational_labels": true,
+    "secret_binding": {
+      "agent_id": "principal",
+      "stanza_id": "operator",
+      "deployment_id": "local",
+      "scope": "poll:github:pelorus"
+    },
+    "secret_destination": "api.github.com",
+    "max_body_bytes": 262144
+  }
+}

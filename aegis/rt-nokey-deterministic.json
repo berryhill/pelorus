@@ -1,0 +1,20 @@
+{
+  "revision": {
+    "schema_version": "aegis.runtime.v1",
+    "runtime_id": "rt-nokey-deterministic",
+    "revision": 1,
+    "name": "Deterministic No-Key Runtime",
+    "description": "Credential-free zero-LLM runtime for deterministic file.exec.v1, file.check.v1, repo.check.v1, and github.* Graph nodes.",
+    "adapter_kind": "no-key",
+    "ephemeral_policy": "aegis-owned-ephemeral",
+    "lanes": [
+      {
+        "name": "default",
+        "provider": "none",
+        "model": "none",
+        "reasoning_effort": "low"
+      }
+    ],
+    "owner_id": "principal"
+  }
+}

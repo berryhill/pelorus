@@ -1,0 +1,46 @@
+{
+  "revision": {
+    "schema_version": "aegis.charter.v2",
+    "charter_id": "ch-pelorus-implementer",
+    "revision": 1,
+    "name": "Pelorus — Bounded Code Implementer (Zero GitHub Publish/Merge)",
+    "description": "Implements and repairs berryhill/pelorus TypeScript/React/Server changes inside an isolated ephemeral worktree verified by pnpm typecheck/test/build and local rubric review. Zero GitHub publish or merge access.",
+    "owner_id": "principal",
+    "stanzas": [
+      {
+        "id": "implement",
+        "name": "Pelorus Ephemeral Worktree Implementation",
+        "enabled": true,
+        "authentication": {
+          "methods": ["ed25519-pop", "local-os"],
+          "selectors": [{"kinds": ["principal"]}],
+          "require_fresh": true,
+          "max_auth_age_seconds": 1800
+        },
+        "grant": {
+          "capabilities": [
+            "decision.local",
+            "model.turn",
+            "repo.allow:berryhill/pelorus",
+            "repo.check",
+            "repo.check.exec:pnpm",
+            "repo.commit",
+            "repo.read",
+            "repo.worktree",
+            "repo.write",
+            "value.inspect"
+          ],
+          "tools": [],
+          "toolsets": []
+        },
+        "workspace_policy": "ephemeral-worktree-only",
+        "scopes": {"memory": ["ephemeral-none"], "credentials": []},
+        "session": {"maximum_lifetime_seconds": 1800, "idle_timeout_seconds": 900, "require_reauth": false, "delegation": false},
+        "information_flow": {"cross_stanza": "deny"},
+        "allowed_runtimes": [{"runtime_id": "rt-antigravity", "lanes": ["neon-high", "neon-medium"]}],
+        "skills_policy": "deny"
+      }
+    ]
+  },
+  "initial_lifecycle": "active"
+}
