@@ -1,0 +1,254 @@
+{
+  "agent_id": "principal",
+  "idempotency_key": "publish-pelorus-repo-implement-1",
+  "revision": {
+    "repository": {
+      "repository_input": "repository",
+      "allowed_repositories": ["berryhill/pelorus"],
+      "base_branch_input": "base_branch",
+      "candidate_input": "upstream",
+      "writable_prefixes_input": "writable_prefixes",
+      "context_files_input": "context_files",
+      "max_changed_paths": 16,
+      "max_proposals": 4,
+      "delivery_mode": "local_only",
+      "github_identity_input": "github_identity"
+    },
+    "schema_version": "aegis.loop.revision.v8",
+    "loop_id": "pelorus-repo-implement",
+    "name": "Pelorus Implement — Bounded Code & Test Implementation with Repair",
+    "revision": 1,
+    "inputs": [
+      {"id": "base_branch", "type": "string", "required": false},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "context_files", "type": "array", "required": false},
+      {"id": "github_identity", "type": "string", "required": true},
+      {"id": "repository", "type": "string", "required": true},
+      {"id": "upstream", "type": "artifact", "required": true},
+      {"id": "writable_prefixes", "type": "array", "required": true}
+    ],
+    "outputs": [
+      {"id": "candidate", "type": "artifact", "required": true}
+    ],
+    "entry_step_id": "prepare_worktree",
+    "steps": [
+      {
+        "operation": {
+          "ref": "repo.edit.apply.v1",
+          "authority": "repo.write",
+          "role": "controller",
+          "instructions": "Apply bounded proposed edits into the isolated Pelorus worktree."
+        },
+        "id": "apply_edits",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "budget.remaining.v1",
+          "authority": "value.inspect",
+          "role": "controller",
+          "instructions": "Check whether another bounded repair pass remains within max_proposals."
+        },
+        "id": "check_repair_budget",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "repo.commit.candidate.v1",
+          "authority": "repo.commit",
+          "role": "controller",
+          "instructions": "Commit applied Pelorus changes into one clean candidate commit."
+        },
+        "id": "freeze_candidate",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "criteria": {
+            "correct_and_safe": "Does the audit confirm the TypeScript/React/server code is correct, in scope, and free of obvious bugs, regressions, or secrets?",
+            "meets_requirements": "Does the audit confirm the implementation completely satisfies the GitHub issue and grounded Pelorus intake requirements?",
+            "tests_adequate": "Does the audit confirm Vitest coverage and pnpm verify checks are adequate and passing for the change?"
+          },
+          "ref": "decision.rubric.v1",
+          "authority": "decision.local",
+          "role": "gatekeeper",
+          "instructions": "Grade the LLM code review audit to affirm or unconfirm the Pelorus implementation."
+        },
+        "id": "laya_affirm_gate",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "model.advice.v1",
+          "authority": "model.turn",
+          "role": "reviewer",
+          "instructions": "Audit the Pelorus candidate implementation against the issue requirements, grounded intake plan, and live repository files. State clearly whether the implementation is complete, correct, well-tested in Vitest, strictly within writable scope, updates README.md if user-facing behavior changed, and is free of secrets or regressions; if not, list exact required fixes."
+        },
+        "id": "llm_code_review",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "repo.worktree.prepare.v1",
+          "authority": "repo.worktree",
+          "role": "controller",
+          "instructions": "Prepare a fresh isolated worktree of berryhill/pelorus at base_branch."
+        },
+        "id": "prepare_worktree",
+        "kind": "action",
+        "input_ports": [{"id": "upstream", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "repo.edit.propose.v1",
+          "authority": "model.turn",
+          "role": "writer",
+          "instructions": "Implement or repair the requested Pelorus changes strictly within writable_prefixes, including focused Vitest unit/component tests (and README.md updates only when user-facing behavior changes). Follow the grounded Pelorus intake review in `issue.comments` and `issue.body`, and directly address any `pnpm` check failures or code-review findings."
+        },
+        "id": "propose_edit",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "repo.context.read.v1",
+          "authority": "repo.read",
+          "role": "observer",
+          "instructions": "Read bounded Pelorus repository context, enriched issue + intake review, and referenced source/test file snapshots."
+        },
+        "id": "read_context",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "seal-affirmed-impl-failed",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "verifier",
+          "instructions": "Seal the final unconfirmed Pelorus candidate artifact before failing closed.",
+          "commands_input": "check_commands"
+        },
+        "id": "seal_failed_candidate",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "seal-affirmed-impl",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "verifier",
+          "instructions": "Seal the affirmed Pelorus candidate commit into an immutable verified aegis.graph.repo-candidate.v1 artifact.",
+          "commands_input": "check_commands"
+        },
+        "id": "seal_verified_candidate",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": [
+          {
+            "claim": "verified-repo-check",
+            "media_type": "application/json",
+            "expected_digest": "",
+            "verifier_id": "aegis.repo.check",
+            "policy_version": "repo.check.v1"
+          }
+        ]
+      },
+      {
+        "id": "terminal_failed",
+        "kind": "terminal",
+        "input_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "failed", "output_mappings": [{"source_port": "candidate", "target_port": "candidate"}]},
+        "evidence_claims": []
+      },
+      {
+        "id": "terminal_success",
+        "kind": "terminal",
+        "input_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "succeeded", "output_mappings": [{"source_port": "candidate", "target_port": "candidate"}]},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "pelorus-pnpm-verify",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "verifier",
+          "instructions": "Run pnpm install, typecheck, test, and build against the Pelorus candidate commit before LLM audit.",
+          "commands_input": "check_commands"
+        },
+        "id": "verify_tests",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      }
+    ],
+    "transitions": [
+      {"id": "t-apply-commit", "from_step_id": "apply_edits", "to_step_id": "freeze_candidate", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-budget-retry", "from_step_id": "check_repair_budget", "to_step_id": "propose_edit", "condition": "remaining", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 3},
+      {"id": "t-budget-stop", "from_step_id": "check_repair_budget", "to_step_id": "seal_failed_candidate", "condition": "exhausted", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-commit-test", "from_step_id": "freeze_candidate", "to_step_id": "verify_tests", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-ctx-prop", "from_step_id": "read_context", "to_step_id": "propose_edit", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-failseal-fail", "from_step_id": "seal_failed_candidate", "to_step_id": "terminal_failed", "condition": "fail", "mappings": [{"source_port": "candidate", "target_port": "candidate"}], "max_traversals": 1},
+      {"id": "t-failseal-pass", "from_step_id": "seal_failed_candidate", "to_step_id": "terminal_failed", "condition": "pass", "mappings": [{"source_port": "candidate", "target_port": "candidate"}], "max_traversals": 1},
+      {"id": "t-laya-affirm", "from_step_id": "laya_affirm_gate", "to_step_id": "seal_verified_candidate", "condition": "all", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-laya-unconfirm", "from_step_id": "laya_affirm_gate", "to_step_id": "check_repair_budget", "condition": "not_all", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-prop-apply", "from_step_id": "propose_edit", "to_step_id": "apply_edits", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-review-laya", "from_step_id": "llm_code_review", "to_step_id": "laya_affirm_gate", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-seal-fail", "from_step_id": "seal_verified_candidate", "to_step_id": "terminal_failed", "condition": "fail", "mappings": [{"source_port": "candidate", "target_port": "candidate"}], "max_traversals": 1},
+      {"id": "t-seal-ok", "from_step_id": "seal_verified_candidate", "to_step_id": "terminal_success", "condition": "pass", "mappings": [{"source_port": "candidate", "target_port": "candidate"}], "max_traversals": 1},
+      {"id": "t-test-fail", "from_step_id": "verify_tests", "to_step_id": "check_repair_budget", "condition": "fail", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-test-pass", "from_step_id": "verify_tests", "to_step_id": "llm_code_review", "condition": "pass", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 4},
+      {"id": "t-wt-ctx", "from_step_id": "prepare_worktree", "to_step_id": "read_context", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1}
+    ],
+    "required_evidence": [
+      {"claim": "verified-repo-check", "producer_step_id": "seal_verified_candidate"}
+    ]
+  }
+}

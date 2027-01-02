@@ -1,0 +1,43 @@
+{
+  "revision": {
+    "schema_version": "aegis.charter.v2",
+    "charter_id": "ch-pelorus-deliverer",
+    "revision": 1,
+    "name": "Pelorus — Protected-Merge PR Deliverer (Zero-LLM)",
+    "description": "Sole node authorized to push verified Pelorus candidate branches, open PRs, watch PR CI checks, and squash-merge green PRs to berryhill/pelorus main. Zero coding model turns.",
+    "owner_id": "principal",
+    "stanzas": [
+      {
+        "id": "deliver",
+        "name": "Pelorus Protected-Merge Delivery",
+        "enabled": true,
+        "authentication": {
+          "methods": ["ed25519-pop", "local-os"],
+          "selectors": [{"kinds": ["principal"]}],
+          "require_fresh": true,
+          "max_auth_age_seconds": 1800
+        },
+        "grant": {
+          "capabilities": [
+            "github.merge",
+            "github.publish",
+            "github.read",
+            "repo.allow:berryhill/pelorus",
+            "repo.check",
+            "repo.check.exec:pnpm",
+            "repo.read"
+          ],
+          "tools": [],
+          "toolsets": []
+        },
+        "workspace_policy": "ephemeral-worktree-only",
+        "scopes": {"memory": ["ephemeral-none"], "credentials": []},
+        "session": {"maximum_lifetime_seconds": 1800, "idle_timeout_seconds": 900, "require_reauth": false, "delegation": false},
+        "information_flow": {"cross_stanza": "deny"},
+        "allowed_runtimes": [{"runtime_id": "rt-nokey-deterministic", "lanes": ["default"]}],
+        "skills_policy": "deny"
+      }
+    ]
+  },
+  "initial_lifecycle": "active"
+}

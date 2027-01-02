@@ -1,0 +1,163 @@
+{
+  "agent_id": "principal",
+  "idempotency_key": "publish-pelorus-issue-intake-1",
+  "revision": {
+    "repository": {
+      "repository_input": "repository",
+      "allowed_repositories": ["berryhill/pelorus"],
+      "base_branch_input": "base_branch",
+      "read_only": true,
+      "issue_url_input": "github_issue_url",
+      "context_files_input": "context_files",
+      "max_proposals": 1,
+      "github_identity_input": "github_identity"
+    },
+    "schema_version": "aegis.loop.revision.v8",
+    "loop_id": "pelorus-issue-intake",
+    "name": "Pelorus Intake — Idempotent Grounded Issue Review & Baseline Check",
+    "revision": 1,
+    "inputs": [
+      {"id": "base_branch", "type": "string", "required": false},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "context_files", "type": "array", "required": false},
+      {"id": "github_identity", "type": "string", "required": true},
+      {"id": "github_issue_url", "type": "string", "required": true},
+      {"id": "repository", "type": "string", "required": true}
+    ],
+    "outputs": [
+      {"id": "intake_receipt", "type": "artifact", "required": true}
+    ],
+    "entry_step_id": "read_issue",
+    "steps": [
+      {
+        "operation": {
+          "ref": "github.issue.read.v1",
+          "authority": "github.read",
+          "role": "intake",
+          "instructions": "Fetch the authorized berryhill/pelorus GitHub issue title, body, and bounded discussion comments."
+        },
+        "id": "read_issue",
+        "kind": "action",
+        "input_ports": [{"id": "github_issue_url", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "github.issue.has_comment.v1",
+          "authority": "github.read",
+          "role": "intake",
+          "comment_marker": "<!-- aegis-intake:v1 -->",
+          "instructions": "Check whether an idempotent Aegis intake review comment already exists on the issue."
+        },
+        "id": "check_prior_intake",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "repo.context.read.v1",
+          "authority": "repo.read",
+          "role": "observer",
+          "instructions": "Read the read-only berryhill/pelorus snapshot, repo tree, context files, and any file paths referenced in the issue."
+        },
+        "id": "read_repo_context",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "model.advice.v1",
+          "authority": "model.turn",
+          "role": "intake_analyst",
+          "instructions": "You are the Pelorus Intake Engineer for berryhill/pelorus (TypeScript + React 19 + Vite 7 + MapLibre GL JS + Node/MongoDB catalog server, verified via `pnpm verify`). Using the issue in `issue` and the live repository tree/files in `input` and `repo_files`, write a concise, codebase-grounded GitHub Markdown intake review. Output ONLY the clean Markdown comment (no code fences around the whole reply) with these sections:\n\n## Pelorus Intake Review\n\n### Summary\n1-2 sentences grounded in the actual codebase.\n\n### Affected Files\nBullet list of exact relative paths from `repo_tree` (or proposed new files under `src/`, `server/`, `tests/`, `helm/`, `docs/`).\n\n### Implementation Plan\nOrdered concrete steps.\n\n### Test Plan\nFocused Vitest tests plus `pnpm verify` (`typecheck`, `test`, `build`).\n\n### Acceptance Criteria & Risks\nObjective verifiable criteria and key edge cases (hosted-web vs local mode parity, offline tile cache, nautical advisory invariants where relevant). Never include secrets or tokens."
+        },
+        "id": "draft_intake_review",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "github.issue.comment.v1",
+          "authority": "github.comment",
+          "role": "intake",
+          "comment_marker": "<!-- aegis-intake:v1 -->",
+          "instructions": "Post the grounded Pelorus intake review comment idempotently (guarded by <!-- aegis-intake:v1 -->)."
+        },
+        "id": "post_intake_comment",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "pelorus-intake-baseline",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "verifier",
+          "instructions": "Verify the base berryhill/pelorus checkout passes configured checks and seal intake_receipt with full issue and intake comment context.",
+          "commands_input": "check_commands"
+        },
+        "id": "baseline_health_check",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "intake_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": [
+          {
+            "claim": "verified-intake-baseline",
+            "media_type": "application/json",
+            "expected_digest": "",
+            "verifier_id": "aegis.repo.check",
+            "policy_version": "repo.check.v1"
+          }
+        ]
+      },
+      {
+        "id": "terminal_failed",
+        "kind": "terminal",
+        "input_ports": [{"id": "intake_receipt", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "intake_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "failed", "output_mappings": [{"source_port": "intake_receipt", "target_port": "intake_receipt"}]},
+        "evidence_claims": []
+      },
+      {
+        "id": "terminal_success",
+        "kind": "terminal",
+        "input_ports": [{"id": "intake_receipt", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "intake_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "succeeded", "output_mappings": [{"source_port": "intake_receipt", "target_port": "intake_receipt"}]},
+        "evidence_claims": []
+      }
+    ],
+    "transitions": [
+      {"id": "t-read-check", "from_step_id": "read_issue", "to_step_id": "check_prior_intake", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-intake-present", "from_step_id": "check_prior_intake", "to_step_id": "baseline_health_check", "condition": "present", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-intake-absent", "from_step_id": "check_prior_intake", "to_step_id": "read_repo_context", "condition": "absent", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-ctx-draft", "from_step_id": "read_repo_context", "to_step_id": "draft_intake_review", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-draft-post", "from_step_id": "draft_intake_review", "to_step_id": "post_intake_comment", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-post-baseline", "from_step_id": "post_intake_comment", "to_step_id": "baseline_health_check", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-check-ok", "from_step_id": "baseline_health_check", "to_step_id": "terminal_success", "condition": "pass", "mappings": [{"source_port": "intake_receipt", "target_port": "intake_receipt"}], "max_traversals": 1},
+      {"id": "t-check-fail", "from_step_id": "baseline_health_check", "to_step_id": "terminal_failed", "condition": "fail", "mappings": [{"source_port": "intake_receipt", "target_port": "intake_receipt"}], "max_traversals": 1}
+    ],
+    "required_evidence": [
+      {"claim": "verified-intake-baseline", "producer_step_id": "baseline_health_check"}
+    ]
+  }
+}

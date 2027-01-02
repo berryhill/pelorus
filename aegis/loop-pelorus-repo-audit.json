@@ -1,0 +1,148 @@
+{
+  "agent_id": "principal",
+  "idempotency_key": "publish-pelorus-repo-audit-1",
+  "revision": {
+    "repository": {
+      "candidate_input": "candidate",
+      "read_only": true,
+      "context_files_input": "context_files",
+      "max_proposals": 1
+    },
+    "schema_version": "aegis.loop.revision.v8",
+    "loop_id": "pelorus-repo-audit",
+    "name": "Pelorus Audit — Independent Read-Only Scope & Security Review",
+    "revision": 1,
+    "inputs": [
+      {"id": "candidate", "type": "artifact", "required": true},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "context_files", "type": "array", "required": false}
+    ],
+    "outputs": [
+      {"id": "audit_receipt", "type": "artifact", "required": true}
+    ],
+    "entry_step_id": "inspect_candidate",
+    "steps": [
+      {
+        "operation": {
+          "check_name": "audit-pelorus-candidate",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "auditor",
+          "instructions": "Confirm the audited read-only Pelorus candidate archive passes pnpm verification commands and seal audit_receipt.",
+          "commands_input": "check_commands"
+        },
+        "id": "confirm_candidate_check",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": [
+          {
+            "claim": "independent-audit-passed",
+            "media_type": "application/json",
+            "expected_digest": "",
+            "verifier_id": "aegis.repo.check",
+            "policy_version": "repo.check.v1"
+          }
+        ]
+      },
+      {
+        "operation": {
+          "ref": "repo.context.read.v1",
+          "authority": "repo.read",
+          "role": "auditor",
+          "instructions": "Inspect the strictly read-only 0444 materialized Pelorus candidate diff and files."
+        },
+        "id": "inspect_candidate",
+        "kind": "action",
+        "input_ports": [{"id": "candidate", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "criteria": {
+            "docs_consistent": "Does the audit confirm documentation is consistent with the code changes?",
+            "security_clean": "Does the audit confirm the changes are safe with no exposed secrets, tokens, or credentials?",
+            "stays_in_scope": "Does the audit confirm the changes stay strictly within the requested Pelorus issue scope?"
+          },
+          "ref": "decision.rubric.v1",
+          "authority": "decision.local",
+          "role": "gatekeeper",
+          "instructions": "Grade the independent LLM audit to affirm or reject the Pelorus candidate."
+        },
+        "id": "laya_audit_gate",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "ref": "model.advice.v1",
+          "authority": "model.turn",
+          "role": "auditor",
+          "instructions": "Perform an independent security, scope, and documentation consistency audit of the read-only Pelorus candidate diff and files. State clearly and concisely: (1) Scope: confirm all modified files stay strictly within the requested issue scope with no unrelated drift; (2) Documentation: confirm documentation matches the code and test changes; (3) Security hygiene: confirm the changes are safe with no exposed secrets, tokens, private keys, or credentials. End with a clear overall PASS or FAIL verdict."
+        },
+        "id": "llm_audit_review",
+        "kind": "action",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "value", "type": "string", "required": true}],
+        "retry": {"max_attempts": 1},
+        "evidence_claims": []
+      },
+      {
+        "operation": {
+          "check_name": "audit-rejected-seal",
+          "ref": "repo.check.v1",
+          "authority": "repo.check",
+          "role": "auditor",
+          "instructions": "Seal diagnostic check artifact for a rejected Pelorus audit before terminating failed.",
+          "commands_input": "check_commands"
+        },
+        "id": "seal_failed_audit",
+        "kind": "gate",
+        "input_ports": [{"id": "value", "type": "string", "required": true}],
+        "output_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "gate": {"mode": "exclusive"},
+        "evidence_claims": []
+      },
+      {
+        "id": "terminal_failed",
+        "kind": "terminal",
+        "input_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "failed", "output_mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}]},
+        "evidence_claims": []
+      },
+      {
+        "id": "terminal_success",
+        "kind": "terminal",
+        "input_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "output_ports": [{"id": "audit_receipt", "type": "artifact", "required": true}],
+        "retry": {"max_attempts": 1},
+        "terminal": {"outcome": "succeeded", "output_mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}]},
+        "evidence_claims": []
+      }
+    ],
+    "transitions": [
+      {"id": "t-check-fail", "from_step_id": "confirm_candidate_check", "to_step_id": "terminal_failed", "condition": "fail", "mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}], "max_traversals": 1},
+      {"id": "t-check-ok", "from_step_id": "confirm_candidate_check", "to_step_id": "terminal_success", "condition": "pass", "mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}], "max_traversals": 1},
+      {"id": "t-failseal-fail", "from_step_id": "seal_failed_audit", "to_step_id": "terminal_failed", "condition": "fail", "mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}], "max_traversals": 1},
+      {"id": "t-failseal-pass", "from_step_id": "seal_failed_audit", "to_step_id": "terminal_failed", "condition": "pass", "mappings": [{"source_port": "audit_receipt", "target_port": "audit_receipt"}], "max_traversals": 1},
+      {"id": "t-gate-check", "from_step_id": "laya_audit_gate", "to_step_id": "confirm_candidate_check", "condition": "all", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-gate-fail", "from_step_id": "laya_audit_gate", "to_step_id": "seal_failed_audit", "condition": "not_all", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-inspect-review", "from_step_id": "inspect_candidate", "to_step_id": "llm_audit_review", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1},
+      {"id": "t-review-gate", "from_step_id": "llm_audit_review", "to_step_id": "laya_audit_gate", "mappings": [{"source_port": "value", "target_port": "value"}], "max_traversals": 1}
+    ],
+    "required_evidence": [
+      {"claim": "independent-audit-passed", "producer_step_id": "confirm_candidate_check"}
+    ]
+  }
+}

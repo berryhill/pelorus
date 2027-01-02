@@ -1,0 +1,142 @@
+{
+  "idempotency_key": "publish-pelorus-implementation-v1-1",
+  "revision": {
+    "schema_version": "aegis.graph.revision.v2",
+    "graph_id": "pelorus-implementation-v1",
+    "revision": 1,
+    "inputs": [
+      {"id": "base_branch", "type": "string", "required": false},
+      {"id": "check_commands", "type": "array", "required": true},
+      {"id": "context_files", "type": "array", "required": false},
+      {"id": "delivery_target", "type": "string", "required": false},
+      {"id": "github_identity", "type": "string", "required": true},
+      {"id": "github_issue_url", "type": "string", "required": true},
+      {"id": "repository", "type": "string", "required": true},
+      {"id": "writable_prefixes", "type": "array", "required": true}
+    ],
+    "outputs": [
+      {"id": "intake_receipt", "type": "artifact", "required": true},
+      {"id": "audit_receipt", "type": "artifact", "required": true},
+      {"id": "delivery_receipt", "type": "string", "required": true}
+    ],
+    "nodes": [
+      {
+        "id": "intake",
+        "loop": {"schema_version": "aegis.reference.revision.v1", "id": "pelorus-issue-intake", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "charter": {"schema_version": "aegis.reference.revision.v1", "id": "ch-pelorus-intake", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "stanza_id": "intake",
+        "runtime_id": "rt-antigravity",
+        "lane": "neon-medium",
+        "inputs": [
+          {"id": "base_branch", "type": "string", "required": false},
+          {"id": "check_commands", "type": "array", "required": true},
+          {"id": "context_files", "type": "array", "required": false},
+          {"id": "github_identity", "type": "string", "required": true},
+          {"id": "github_issue_url", "type": "string", "required": true},
+          {"id": "repository", "type": "string", "required": true}
+        ],
+        "outputs": [{"id": "intake_receipt", "type": "artifact", "required": true}]
+      },
+      {
+        "id": "implement",
+        "loop": {"schema_version": "aegis.reference.revision.v1", "id": "pelorus-repo-implement", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "charter": {"schema_version": "aegis.reference.revision.v1", "id": "ch-pelorus-implementer", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "stanza_id": "implement",
+        "runtime_id": "rt-antigravity",
+        "lane": "neon-high",
+        "inputs": [
+          {"id": "base_branch", "type": "string", "required": false},
+          {"id": "check_commands", "type": "array", "required": true},
+          {"id": "context_files", "type": "array", "required": false},
+          {"id": "github_identity", "type": "string", "required": true},
+          {"id": "repository", "type": "string", "required": true},
+          {"id": "upstream", "type": "artifact", "required": true},
+          {"id": "writable_prefixes", "type": "array", "required": true}
+        ],
+        "outputs": [{"id": "candidate", "type": "artifact", "required": true}]
+      },
+      {
+        "id": "verify_tests",
+        "loop": {"schema_version": "aegis.reference.revision.v1", "id": "pelorus-repo-verify", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "charter": {"schema_version": "aegis.reference.revision.v1", "id": "ch-pelorus-verifier", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "stanza_id": "verify-tests",
+        "runtime_id": "rt-nokey-deterministic",
+        "lane": "default",
+        "inputs": [
+          {"id": "candidate", "type": "artifact", "required": true},
+          {"id": "check_commands", "type": "array", "required": true},
+          {"id": "context_files", "type": "array", "required": false}
+        ],
+        "outputs": [{"id": "test_receipt", "type": "artifact", "required": true}]
+      },
+      {
+        "id": "review_audit",
+        "loop": {"schema_version": "aegis.reference.revision.v1", "id": "pelorus-repo-audit", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "charter": {"schema_version": "aegis.reference.revision.v1", "id": "ch-pelorus-auditor", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "stanza_id": "review-audit",
+        "runtime_id": "rt-antigravity",
+        "lane": "neon-medium",
+        "inputs": [
+          {"id": "candidate", "type": "artifact", "required": true},
+          {"id": "check_commands", "type": "array", "required": true},
+          {"id": "context_files", "type": "array", "required": false}
+        ],
+        "outputs": [{"id": "audit_receipt", "type": "artifact", "required": true}]
+      },
+      {
+        "id": "deliver",
+        "loop": {"schema_version": "aegis.reference.revision.v1", "id": "pelorus-pr-deliver", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "charter": {"schema_version": "aegis.reference.revision.v1", "id": "ch-pelorus-deliverer", "revision": 1, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "stanza_id": "deliver",
+        "runtime_id": "rt-nokey-deterministic",
+        "lane": "default",
+        "inputs": [
+          {"id": "base_branch", "type": "string", "required": false},
+          {"id": "candidate", "type": "artifact", "required": true},
+          {"id": "check_commands", "type": "array", "required": true},
+          {"id": "delivery_target", "type": "string", "required": false},
+          {"id": "github_identity", "type": "string", "required": true},
+          {"id": "repository", "type": "string", "required": true},
+          {"id": "writable_prefixes", "type": "array", "required": true}
+        ],
+        "outputs": [{"id": "delivery_receipt", "type": "string", "required": true}]
+      }
+    ],
+    "input_mappings": [
+      {"graph_input": "base_branch", "to_node_id": "intake", "to_port": "base_branch"},
+      {"graph_input": "check_commands", "to_node_id": "intake", "to_port": "check_commands"},
+      {"graph_input": "context_files", "to_node_id": "intake", "to_port": "context_files"},
+      {"graph_input": "github_identity", "to_node_id": "intake", "to_port": "github_identity"},
+      {"graph_input": "github_issue_url", "to_node_id": "intake", "to_port": "github_issue_url"},
+      {"graph_input": "repository", "to_node_id": "intake", "to_port": "repository"},
+      {"graph_input": "base_branch", "to_node_id": "implement", "to_port": "base_branch"},
+      {"graph_input": "check_commands", "to_node_id": "implement", "to_port": "check_commands"},
+      {"graph_input": "context_files", "to_node_id": "implement", "to_port": "context_files"},
+      {"graph_input": "github_identity", "to_node_id": "implement", "to_port": "github_identity"},
+      {"graph_input": "repository", "to_node_id": "implement", "to_port": "repository"},
+      {"graph_input": "writable_prefixes", "to_node_id": "implement", "to_port": "writable_prefixes"},
+      {"graph_input": "check_commands", "to_node_id": "verify_tests", "to_port": "check_commands"},
+      {"graph_input": "context_files", "to_node_id": "verify_tests", "to_port": "context_files"},
+      {"graph_input": "check_commands", "to_node_id": "review_audit", "to_port": "check_commands"},
+      {"graph_input": "context_files", "to_node_id": "review_audit", "to_port": "context_files"},
+      {"graph_input": "base_branch", "to_node_id": "deliver", "to_port": "base_branch"},
+      {"graph_input": "check_commands", "to_node_id": "deliver", "to_port": "check_commands"},
+      {"graph_input": "delivery_target", "to_node_id": "deliver", "to_port": "delivery_target"},
+      {"graph_input": "github_identity", "to_node_id": "deliver", "to_port": "github_identity"},
+      {"graph_input": "repository", "to_node_id": "deliver", "to_port": "repository"},
+      {"graph_input": "writable_prefixes", "to_node_id": "deliver", "to_port": "writable_prefixes"}
+    ],
+    "dependencies": [
+      {"id": "e-intake-implement", "from_node_id": "intake", "to_node_id": "implement", "mappings": [{"from_port": "intake_receipt", "to_port": "upstream"}]},
+      {"id": "e-implement-verify", "from_node_id": "implement", "to_node_id": "verify_tests", "mappings": [{"from_port": "candidate", "to_port": "candidate"}]},
+      {"id": "e-verify-audit", "from_node_id": "verify_tests", "to_node_id": "review_audit", "mappings": [{"from_port": "test_receipt", "to_port": "candidate"}]},
+      {"id": "e-audit-deliver", "from_node_id": "review_audit", "to_node_id": "deliver", "mappings": [{"from_port": "audit_receipt", "to_port": "candidate"}]}
+    ],
+    "output_mappings": [
+      {"from_node_id": "intake", "from_port": "intake_receipt", "graph_output": "intake_receipt"},
+      {"from_node_id": "review_audit", "from_port": "audit_receipt", "graph_output": "audit_receipt"},
+      {"from_node_id": "deliver", "from_port": "delivery_receipt", "graph_output": "delivery_receipt"}
+    ],
+    "admission_rules": []
+  }
+}
