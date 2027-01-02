@@ -226,8 +226,9 @@ def publish_and_bind_trigger(
                 elif m.get("port_id") == "delivery_target":
                     m["literal"] = delivery_target
 
+    vp = write_tmp(tmp, f"validate-{trigger_file}", rev)
+    cli.run_json(["triggers", "validate", vp])
     tp = write_tmp(tmp, trigger_file, t_payload)
-    cli.run_json(["triggers", "validate", tp])
 
     rc_show, t_existing = cli.run_json(["triggers", "show", tid, str(want_rev)], allow_fail=True)
     if rc_show == 0 and isinstance(t_existing, dict):
